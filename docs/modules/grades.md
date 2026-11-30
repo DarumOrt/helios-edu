@@ -1,9 +1,5 @@
 # Модуль «grades» — задания, сданные работы, журнал оценок, уведомления
 
-Устав и отчёт модуля (≤40 строк). Сессия модуля читает этот файл вместо истории; в конце задачи обновляет
-«Готово», «Ловушки», «Что осталось». Общие файлы (см. AGENTS.md → «Модули») — не трогать, а описать правку здесь
-в «Для основной сессии».
-
 ## Зона
 - C#: `backend/HeliosEdu.Api/Grades/`, `Notifications/`
 - Next: `src/features/assignment/`, `submissions/`, `gradebook/`, `notifications/`, `src/app/(app)/gradebook|submissions/`,
@@ -14,7 +10,7 @@
 - Ответы — `Grades/GradesModels.cs`, `Notifications/*`; журнал = оценка преподавателя, иначе лучшая попытка P5
 
 ## Проверки модуля
-`bash scripts/dotnet.sh build` · тесты бэкенда (grades/notifications) — только через `npm run test:backend` у основной сессии
+`npm run build:backend` · тесты бэкенда (grades/notifications) — только через `npm run test:backend` у основной сессии
 
 ## Готово
 - Серверный сценарий проверяет сохранение работы, оценки и прогресса при исключении и восстановлении студента.

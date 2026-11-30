@@ -1,9 +1,5 @@
 # Модуль «auth» — вход, регистрация, сессии, пароли
 
-Устав и отчёт модуля (≤40 строк). Сессия модуля читает этот файл вместо истории; в конце задачи обновляет
-«Готово», «Ловушки», «Что осталось». Общие файлы (см. AGENTS.md → «Модули») — не трогать, а описать правку здесь
-в «Для основной сессии».
-
 ## Зона
 - C#: `backend/HeliosEdu.Api/Auth/` (кроме `AccessRules.cs` — общий)
 - Next: `src/features/auth/`, `src/app/login/`, `src/app/register/`, `src/app/api/auth/`, `src/shared/lib/registration.ts`
@@ -14,7 +10,7 @@
 - Правила регистрации и пароля — `shared/lib/registration.ts` = `AuthEndpoints.ValidateRegistration` / `PasswordError`
 
 ## Проверки модуля
-`npm test -- registration` · `bash scripts/dotnet.sh build` · тесты бэкенда (`node --test backend/tests/auth.test.mjs`) — только через `npm run test:backend` у основной сессии
+`npm test -- registration` · `npm run build:backend` · тесты бэкенда (`node --test backend/tests/auth.test.mjs`) — только через `npm run test:backend` у основной сессии
 
 ## Готово
 - В режиме «Сервер» администратор переключает роль в рамках своей сессии. Маршрут /api/auth/preview создаёт личную копию курса с тестовыми аккаунтами. Возврат, выход или удаление сессии очищают её схему PostgreSQL. Запрос из вкладки со старой ролью получает 409 при записи.

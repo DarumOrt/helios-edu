@@ -1,9 +1,5 @@
 # Модуль «adaptive» — адаптивное обучение P5 (навыки, BKT, тесты, рекомендации)
 
-Устав и отчёт модуля (≤40 строк). Сессия модуля читает этот файл вместо истории; в конце задачи обновляет
-«Готово», «Ловушки», «Что осталось». Общие файлы (см. AGENTS.md → «Модули») — не трогать, а описать правку здесь
-в «Для основной сессии».
-
 ## Зона
 - C#: `backend/HeliosEdu.Api/Adaptive/` — исходно написан CodeWizaard, правки C# — с его ревью
 - Next: `src/features/adaptive/`, `src/app/(app)/courses/[courseId]/quiz/`, моки `adaptive-store.ts`, `adaptive-api.ts`
@@ -13,7 +9,7 @@
 - `docs/backend/p5-adaptive.md` (навыки, BKT, попытки, подсказки, рекомендации, ручные решения)
 
 ## Проверки модуля
-`npm test -- adaptive-store` · `bash scripts/dotnet.sh build` · тесты бэкенда (`node --test backend/tests/adaptive.test.mjs`) — только через `npm run test:backend` у основной сессии
+`npm test -- adaptive-store` · `npm run build:backend` · тесты бэкенда (`node --test backend/tests/adaptive.test.mjs`) — только через `npm run test:backend` у основной сессии
 
 ## Готово
 

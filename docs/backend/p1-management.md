@@ -1,19 +1,13 @@
 # P1 · Управление пользователями, группами и курсами в C# API
 
-Задание для бэкенда (исполнитель — CodeWizaard + Codex). Фронтенд и моки уже готовы:
-в режиме «Демо» всё работает на моках Next, в режиме «Сервер» Next **пересылает запросы в C#**.
-Пока эндпоинта нет, Next отвечает `501 { error, notImplemented: true }` и интерфейс пишет
-«На сервере эта функция ещё не подключена». Задача — реализовать эндпоинты ниже так, чтобы
-интерфейс заработал в серверном режиме без правок фронтенда.
-
-Эталон поведения — моковые маршруты Next. Если спецификация и мок расходятся, прав мок; сообщите об этом в PR.
+Управление реализовано в C# API. Ниже сохранена спецификация этапа. Текущие ограничения, исходники и проверки — в [отчёте модуля](../modules/admin.md).
 
 | Что | Где смотреть |
 | --- | --- |
 | Контракт (типы запросов и ответов) | `src/features/admin/api.ts`, `src/shared/types/domain.ts` |
 | Правила ролей | `src/shared/auth/management.ts`, `src/shared/auth/permissions.ts` |
 | Правила полей и тексты ошибок | `src/shared/lib/management-validation.ts` |
-| Эталонная реализация (моки) | `src/app/api/users/**`, `src/app/api/cohorts/**`, `src/app/api/courses/**` |
+| Режим «Демо» | `src/app/api/users/**`, `src/app/api/cohorts/**`, `src/app/api/courses/**` |
 | Как Next пересылает в C# | `backendForward` в `src/shared/lib/backend.ts`, `src/proxy.ts` |
 
 ## 1. Модель данных (одна миграция `ManagementP1`)
@@ -42,10 +36,10 @@
 | admin, organizer с полномочиями на весь вуз | все курсы своей организации, любой статус |
 | organizer выбранных факультетов | курсы своих факультетов и общие курсы, назначенные его группам. У общего курса другого факультета доступны участники и статистика своих групп |
 | tutor | свои (`TutorId == id`), любой статус |
-| student | только `Status == "published"` **и** (есть `Enrollment` **или** курс в `CohortCourse` его группы) |
+| student | опубликованные курсы через группу или индивидуальную запись, с учётом исключений из курса |
 
 Невидимый курс неотличим от несуществующего: `404 { "error": "not found" }`.
-Новый студент без группы видит пустой список — это ожидаемо.
+У студента без группы доступ может быть через индивидуальную запись. Состав разделов каталога описан отдельно ниже.
 
 ## 3. Права
 
@@ -57,10 +51,9 @@
 | `GET /api/cohorts`, `GET /api/cohorts/{id}` | admin, organizer, tutor |
 | `GET /api/users/directory`, `GET /api/cohorts/directory`, обработка заявки | admin, organizer |
 | изменения групп | admin, organizer |
-| создать курс, изменить карточку курса | admin, organizer (tutor — `403`) |
+| создать курс, изменить карточку курса | администратор, организатор в своей области, преподаватель для своего курса |
 
-Политики: удобно добавить `AccessRules.ManageCohorts` (admin, organizer) и `ManageCourses` (admin, organizer)
-по аналогии с `ManageUsers`. Все POST/PUT/PATCH/DELETE — внутри группы с фильтром `X-Helios-Client: web`
+Политики управления и права на конкретный курс определяет `Auth/AccessRules.cs`. Все POST/PUT/PATCH/DELETE — внутри группы с фильтром `X-Helios-Client: web`
 (как `/api/auth`), иначе `403`.
 
 ## 4. Эндпоинты
@@ -124,16 +117,18 @@
 
 **`POST /api/courses`** `{ code, title, category, description, tutorId }` → `201 CourseSummary`
 (с `status: "draft"`, `coverColor`). `code` приводится к верхнему регистру, уникален → `409 fields.code`.
-`tutorId` — существующий пользователь с ролью `tutor`, иначе `400 fields.tutorId = "Выберите преподавателя"`.
+При создании преподавателем сервер назначает его владельцем курса. Для назначения другого преподавателя `tutorId` — существующий пользователь с ролью `tutor`, иначе `400 fields.tutorId = "Выберите преподавателя"`.
 
 **`PATCH /api/courses/{id}`** `{ title?, category?, description?, tutorId?, faculty?, academicYear?, status? }` → `200 CourseSummary`.
 Передан `code` → `400 fields.code = "Код курса изменить нельзя"`. Право `course.edit`: преподаватель правит
-только свой курс (чужой → `404`) и без `tutorId`, `academicYear` →
+только свой курс (чужой → `404`) и может выбрать факультет. Попытка преподавателя изменить `tutorId` или `academicYear` →
 `403 { error: "Преподавателя и учебный год курса меняет организатор" }`.
 
-`CourseSummary` и `CourseDetail` дополнить полями `status` и `coverColor`.
+`CourseSummary` и `CourseDetail` содержат поля `status` и `coverColor`.
 
 ### Межфакультетские разделы
+
+Правила видимости, реализация и тесты собраны в [модуле курсов](../modules/courses.md).
 
 `GET /api/catalog-collections` возвращает авторизованному пользователю разделы с двумя и более действующими
 факультетами и хотя бы одним опубликованным курсом, видимым в каталоге. Запись на курс проверяется отдельно.
@@ -170,7 +165,7 @@
 | course.status | draft/published/archived | Неизвестный статус |
 | организатор меняет админа | `403` | Учётные записи администраторов меняет только администратор |
 
-## 6. Тесты (обязательно, новый файл `backend/tests/management.test.mjs`)
+## 6. Первоначальный план тестов P1
 
 Тем же приёмом, что `auth.test.mjs`: цикл по `[["C#", apiUrl], ["Next.js", TEST_WEB_URL]]`, `login()` из `client.mjs`.
 Подключить в `.github/workflows/ci.yml` рядом с `auth.test.mjs`. Минимальный набор:
@@ -189,7 +184,7 @@
 Тесты создают данные с уникальными именами (`Date.now()`) и не ломают сид: `api.test.mjs` сверяет список курсов
 **студента**, поэтому созданные курсы оставляйте черновиками или вне групп, а состав `co-1` возвращайте как был.
 
-## 7. Готово, когда
+## Архив этапа — первоначальные критерии приёмки
 
 - [ ] миграция `ManagementP1` + сид групп; `dotnet build` без предупреждений (`TreatWarningsAsErrors`)
 - [ ] все эндпоинты раздела 4 с правами раздела 3
@@ -198,16 +193,4 @@
 - [ ] `backend/README.md`: эндпоинты и правила блокировки
 - [ ] в PR — ссылка на этот документ и что из него не сделано, если что-то отложено
 
-## 8. Промпт для Codex
-
-```text
-Прочитай AGENTS.md и docs/backend/p1-management.md. Реализуй раздел P1 в C# API (backend/HeliosEdu.Api):
-миграция ManagementP1 (Account.Status, Course.Status и CoverColor, Cohort, CohortCourse) и сид групп,
-эндпоинты /api/users (POST, PATCH /{id}), /api/cohorts (GET, POST, GET/PATCH/DELETE /{id}, PUT /{id}/members),
-/api/courses (POST, PATCH /{id}) строго по контракту, правам и текстам ошибок из документа;
-обнови AccessRules.VisibleCourses и вход заблокированных. Эталон поведения — моковые маршруты
-src/app/api/{users,cohorts,courses}; фронтенд (src/) не меняй. Напиши backend/tests/management.test.mjs
-по разделу 6 и подключи его в CI. Проверь: dotnet build, docker compose --profile backend up -d --build db api,
-node --test backend/tests/*.test.mjs. Работай в ветке codex/feat/backend-management, один PR,
-в описании — чек-лист раздела 7.
-```
+Первоначальный запрос на разработку сохранён в [истории P1](https://github.com/DarumOrt/helios-edu/blob/9bfb434c24887735ad50d45e62060c63e62d9fb8/docs/backend/p1-management.md).

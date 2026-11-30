@@ -1,9 +1,5 @@
 # Модуль «learning» — плеер, трекинг изучения, аналитика, хаб группы, расписание, дашборд
 
-Устав и отчёт модуля (≤40 строк). Сессия модуля читает этот файл вместо истории; в конце задачи обновляет
-«Готово», «Ловушки», «Что осталось». Общие файлы (см. AGENTS.md → «Модули») — не трогать, а описать правку здесь
-в «Для основной сессии».
-
 ## Зона
 - C#: `backend/HeliosEdu.Api/Tracking/`
 - Next: `src/features/player/`, `analytics/`, `hub/`, `dashboard/`, `src/shared/lib/tracking/`,
@@ -14,7 +10,7 @@
 - `docs/backend/p7-tracking.md` (прогресс по курсу + материалу, события без «пульса», лидерборд, расписание)
 
 ## Проверки модуля
-`bash scripts/dotnet.sh build` · тесты бэкенда (`node --test backend/tests/tracking.test.mjs`) — только через `npm run test:backend` у основной сессии
+`npm run build:backend` · тесты бэкенда (`node --test backend/tests/tracking.test.mjs`) — только через `npm run test:backend` у основной сессии
 
 ## Готово
 

@@ -1,9 +1,5 @@
 # Модуль «courses» — каталог, страница курса, конструктор, корзины, файлы
 
-Устав и отчёт модуля (≤40 строк). Сессия модуля читает этот файл вместо истории; в конце задачи обновляет
-«Готово», «Ловушки», «Что осталось». Общие файлы (см. AGENTS.md → «Модули») — не трогать, а описать правку здесь
-в «Для основной сессии».
-
 ## Зона
 - C#: `backend/HeliosEdu.Api/Courses/`, `Files/`
 - Next: `src/features/courses/`, `course-builder/`, `search/`, `src/app/(app)/courses/` (кроме страниц плеера),
@@ -11,10 +7,13 @@
 - Тесты: `backend/tests/course-builder.test.mjs`, `catalog.test.mjs`, `files.test.mjs`, `trash.test.mjs`, `api.test.mjs`
 
 ## Контракт
-- `docs/backend/p2-course-builder.md`, `p6-files.md`, `p8-trash-accounts.md`; хранилище — `docs/adr/0001-object-storage.md`
+- [Конструктор](../backend/p2-course-builder.md), [файлы и преобразование конспектов](../backend/p6-files.md), [корзина](../backend/p8-trash-accounts.md), [решение по хранилищу](../adr/0001-object-storage.md).
+- Каталог показывает межфакультетский раздел при двух действующих факультетах и хотя бы одном видимом опубликованном курсе. Разделами управляет администратор. Студент получает доступ к материалам по правилам записи на курс. [Обработчики разделов](../../backend/HeliosEdu.Api/Courses/CatalogCollectionEndpoints.cs) и [проверки каталога](../../backend/tests/catalog.test.mjs).
+- При изменении форматов конспекта сверять [правила загрузки в Next](../../src/shared/lib/file-rules.ts) и [типы файлов в API](../../backend/HeliosEdu.Api/Files/StoredFile.cs). Выдача оригинала и PDF-копии описана в P6. [Приём файла](../../backend/HeliosEdu.Api/Files/FilesEndpoints.cs), [конвертация](../../backend/HeliosEdu.Api/Files/FileStorage.cs), [тесты хранилища](../../backend/tests/files.test.mjs).
 
 ## Проверки модуля
-`npm test -- content-validation file-rules` · `bash scripts/dotnet.sh build` · тесты бэкенда (files/trash/course-builder) — только через `npm run test:backend` у основной сессии
+
+`npm test -- content-validation file-rules` проверяет правила полей и загрузки. Для C# выполнить `npm run build:backend`, перед PR — `npm run test:backend` по правилам [AGENTS.md](../../AGENTS.md).
 
 ## Готово
 

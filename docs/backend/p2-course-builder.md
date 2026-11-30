@@ -1,18 +1,13 @@
 # P2 · Конструктор курса в C# API
 
-Задание для бэкенда (CodeWizaard + Codex), продолжение [P1](p1-management.md). Фронтенд и моки готовы:
-в режиме «Демо» конструктор работает на моках Next, в режиме «Сервер» Next **пересылает запросы
-модулей и материалов в C#** и до их появления отвечает `501 { notImplemented: true }`.
-
-Что **остаётся в Next** (в обоих режимах, переносить сейчас не нужно): вопросы тестов, сданные работы,
-объявления, трекинг. Они ссылаются на материалы по паре `courseId` + `activityId`.
+Конструктор реализован в C# API. Ниже сохранена спецификация этапа. Текущие ограничения, исходники и проверки — в [отчёте модуля](../modules/courses.md).
 
 | Что | Где смотреть |
 | --- | --- |
 | Контракт | `src/features/course-builder/api.ts`, `src/shared/types/domain.ts` (`Section`, `Activity`) |
 | Права | `canEditCourse` в `src/shared/auth/management.ts` |
 | Поля по типам и тексты ошибок | `src/shared/lib/content-validation.ts` (`ACTIVITY_FIELDS`, `validateSection`, `validateActivity`) |
-| Эталон (моки) | `src/app/api/courses/[id]/sections/**`, `src/app/api/courses/[id]/activities/[activityId]/route.ts`, `src/mocks/course-store.ts` |
+| Режим «Демо» | `src/app/api/courses/[id]/sections/**`, `src/app/api/courses/[id]/activities/[activityId]/route.ts`, `src/mocks/course-store.ts` |
 
 ## 1. Модель данных (миграция `CourseBuilderP2`)
 
@@ -31,7 +26,7 @@
 
 ## 2. Права
 
-Изменять содержимое курса могут: **admin и organizer — любой курс, tutor — только свой** (`TutorId == id`).
+Право редактирования определяет `AccessRules.CanEditCourse`. Администратор редактирует курсы организации, организатор — в пределах своих факультетов или всего вуза согласно полномочиям, преподаватель — свои курсы.
 Студент — `403`. Курс, который пользователю не виден, — `404 { "error": "not found" }` (как сейчас для GET).
 Все изменяющие запросы — с проверкой `X-Helios-Client: web` (иначе `403`), как `/api/auth`.
 
@@ -97,7 +92,7 @@
 6. `due: null` убирает срок; `due` в ISO возвращается как дата того же момента.
 7. Удаление: непустой модуль → `409`, пустой → `204`; материал → `204`.
 
-## 6. Готово, когда
+## Архив этапа — первоначальные критерии приёмки
 
 - [ ] миграция `CourseBuilderP2`, `dotnet build` без предупреждений
 - [ ] эндпоинты раздела 3 с правами раздела 2 и текстами раздела 4
@@ -105,14 +100,4 @@
 - [ ] в режиме «Сервер» конструктор работает под преподавателем курса без «ещё не подключено»
 - [ ] `backend/README.md` дополнен
 
-## 7. Промпт для Codex
-
-```text
-Прочитай AGENTS.md, docs/backend/p2-course-builder.md и docs/backend/p1-management.md (P1 нужен для тестов).
-Реализуй конструктор курса в C# API: миграция CourseBuilderP2 (Activity.Description, Activity.MaxGrade, Due в ISO),
-эндпоинты модулей и материалов из раздела 3 с правами раздела 2 (tutor — только свой курс) и текстами ошибок
-раздела 4, поля по типам как ACTIVITY_FIELDS в src/shared/lib/content-validation.ts. Учти перенос материала между
-модулями (ключ owned-сущности содержит SectionId). Эталон — моки src/app/api/courses/[id]/{sections,activities}/**
-и src/mocks/course-store.ts; фронтенд не меняй. Напиши backend/tests/course-builder.test.mjs по разделу 5
-на отдельном курсе и подключи в CI. Ветка codex/feat/backend-course-builder, один PR, чек-лист раздела 6.
-```
+Первоначальный запрос на разработку сохранён в [истории P2](https://github.com/DarumOrt/helios-edu/blob/9bfb434c24887735ad50d45e62060c63e62d9fb8/docs/backend/p2-course-builder.md).

@@ -1,9 +1,5 @@
 # Модуль «admin» — пользователи, группы, карточки курсов, настройки, журнал действий
 
-Устав и отчёт модуля (≤40 строк). Сессия модуля читает этот файл вместо истории; в конце задачи обновляет
-«Готово», «Ловушки», «Что осталось». Общие файлы (см. AGENTS.md → «Модули») — не трогать, а описать правку здесь
-в «Для основной сессии».
-
 ## Зона
 - C#: `backend/HeliosEdu.Api/Management/`, `Mail/`, `Audit/AuditEndpoints.cs`, `Audit/AuditModels.cs`
 - Next: `src/features/admin/`, `src/app/(app)/admin/`, `src/app/api/users|cohorts|settings|audit|mail/`,
@@ -15,7 +11,7 @@
   импорт и почта — `bulk-import-mail.md`
 
 ## Проверки модуля
-`npm test -- management` · `bash scripts/dotnet.sh build` · тесты бэкенда (management/settings/audit/bulk-mail) — только через `npm run test:backend` у основной сессии
+`npm test -- management` · `npm run build:backend` · тесты бэкенда (management/settings/audit/bulk-mail) — только через `npm run test:backend` у основной сессии
 
 ## Готово
 - В «Управление курсами» администратор создаёт, редактирует и удаляет межфакультетские разделы. Выбор факультетов и курсов доступен с поиском, изменения попадают в журнал. В Chrome при 390 px проверили весь цикл и отказ организатору.
