@@ -30,7 +30,7 @@ export function VideoPlayer({
   const tracking = useMediaTracking(courseId, activityId, "video", onViewed, onComplete);
   const stats = tracking.stats;
   const shownCoverage = stats.coverage;
-  const shownCompleted = stats.completed;
+  const shownCompleted = tracking.prior?.completed;
   const restoring = useRef(false);
   const previous = useRef<{ time: number; wall: number } | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -166,9 +166,9 @@ export function VideoPlayer({
             </div>
           </CardBody>
         </Card>
-        {tracking.error && (
+        {tracking.syncMessage && (
           <p role="status" className="text-sm text-muted-foreground">
-            Не удалось загрузить прогресс просмотра.
+            {tracking.syncMessage}
           </p>
         )}
         <MaterialActions
@@ -190,7 +190,9 @@ export function VideoPlayer({
             <div>
               <div className="mb-1.5 flex items-center justify-between text-xs">
                 <span className="text-muted-foreground">Просмотрено</span>
-                <span className="font-semibold tabular-nums">{shownCoverage}%</span>
+                <span className="font-semibold tabular-nums">
+                  {shownCoverage === 90 && !stats.completed ? "Менее 90" : shownCoverage}%
+                </span>
               </div>
               <Progress
                 value={shownCoverage}
@@ -215,7 +217,11 @@ export function VideoPlayer({
                   <CheckCircle2 size={14} /> Материал изучен
                 </span>
               ) : (
-                <span className="text-muted-foreground">Для зачёта нужно посмотреть 90% видео.</span>
+                <span className="text-muted-foreground">
+                  {stats.completed
+                    ? "Ожидаем подтверждения зачёта"
+                    : "Для зачёта нужно посмотреть 90% видео."}
+                </span>
               )}
             </div>
           </CardBody>

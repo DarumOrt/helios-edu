@@ -58,12 +58,14 @@ export default function PdfReader({
     const now = Date.now();
     const start = lastTick.current;
     lastTick.current = now;
+    // Тик активного времени не должен возвращать позицию назад после перехода в другой вкладке.
+    const changed = lastViewed.current !== page;
     tracking.record(
-      { totalPages, position: page },
+      changed ? { totalPages, position: page } : { totalPages },
       [page, page + 1],
       start !== null && now - start <= 2000 ? [start, now] : undefined,
     );
-    if (lastViewed.current !== page) {
+    if (changed) {
       tracking.event("page_viewed", page);
       lastViewed.current = page;
     }
@@ -210,9 +212,9 @@ export default function PdfReader({
             </CardBody>
           )}
         </Card>
-        {tracking.error && (
+        {tracking.syncMessage && (
           <p role="status" className="text-sm text-muted-foreground">
-            Не удалось загрузить прогресс просмотра.
+            {tracking.syncMessage}
           </p>
         )}
         <MaterialActions
@@ -236,9 +238,11 @@ export default function PdfReader({
               />
               <p className="text-sm">Активное время: {fmtDuration(tracking.stats.activeTimeSec)}</p>
               <p className="text-sm">
-                {tracking.stats.completed
+                {tracking.prior?.completed
                   ? "Материал изучен"
-                  : `Для зачёта откройте 80% ${slides ? "слайдов" : "страниц"}.`}
+                  : tracking.stats.completed
+                    ? "Ожидаем подтверждения зачёта"
+                    : `Для зачёта откройте 80% ${slides ? "слайдов" : "страниц"}.`}
               </p>
             </CardBody>
           </Card>

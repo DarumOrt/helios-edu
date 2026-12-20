@@ -18,7 +18,11 @@ export function useMediaTracking(
 ) {
   const user = useSession((s) => s.user);
   const [sessionId] = useState(newSessionId);
-  const { data: prior, error } = useSWR<ActivityProgress | null>(
+  const {
+    data: prior,
+    error,
+    mutate: refresh,
+  } = useSWR<ActivityProgress | null>(
     `/api/tracking/progress?${new URLSearchParams({ courseId, activityId, userId: user.id, sessionId })}`,
     fetcher,
     { refreshInterval: 5000, dedupingInterval: 500 },
@@ -36,6 +40,7 @@ export function useMediaTracking(
   }));
   const latest = useRef(draft);
   const sent = useRef(0);
+  const [saveFailed, setSaveFailed] = useState(false);
   const opened = useRef(false);
   const notified = useRef(false);
   const stats = mediaProgress(prior, draft);
@@ -60,14 +65,15 @@ export function useMediaTracking(
     watched?: number[],
     active?: number[],
   ) {
-    if (prior === undefined || !isActiveTab()) return;
+    // Вкладка хранит собственные интервалы, даже если первый GET ещё не удался.
+    if (!isActiveTab()) return;
     if (watched && !opened.current) {
       opened.current = true;
       event("opened");
       onViewed?.();
     }
     const prev = latest.current;
-    const ts = Date.now();
+    const ts = Math.max(Date.now(), prev.ts + 1);
     const media = prev.media!;
     const next = {
       ...prev,
@@ -81,38 +87,49 @@ export function useMediaTracking(
     };
     latest.current = next;
     setDraft(next);
-    const progress = mediaProgress(prior, next);
-    if (!prior?.completed && !notified.current && progress.completed) {
-      notified.current = true;
-      event("completed", next.position);
-      onComplete?.(progress.coverage);
-      toast.success("Материал засчитан", { description: `Просмотрено ${progress.coverage}%` });
-    }
   }
 
   function saveNow(beacon = false) {
     const current = latest.current;
-    if (!current.ts || sent.current >= current.ts) return;
+    if (prior === undefined || !current.ts || sent.current >= current.ts) return;
     const pending = tracker.progress({ ...current, courseId }, beacon);
     if (pending)
       return pending.then((ok) => {
-        if (ok) sent.current = Math.max(sent.current, current.ts);
+        if (sent.current >= current.ts || ok === undefined) return;
+        setSaveFailed(!ok);
+        if (!ok) return;
+        sent.current = current.ts;
+        const progress = mediaProgress(prior, current);
+        if (prior?.completed || notified.current || !progress.completed) return;
+        notified.current = true;
+        event("completed", current.position);
+        onComplete?.(progress.coverage);
+        toast.success("Материал засчитан", { description: `Просмотрено ${progress.coverage}%` });
+        void refresh();
       });
   }
   const save = useEffectEvent(saveNow);
+  const loaded = prior !== undefined;
+  // Отправляем накопленное сразу после восстановления чтения или достижения порога.
+  useEffect(() => {
+    if (loaded) void save();
+  }, [loaded, stats.completed]);
 
   useEffect(() => {
     const id = setInterval(() => save(), 4000);
     const flush = () => save(true);
+    const sync = () => void save();
     const hide = () => {
-      if (document.hidden) flush();
+      if (document.hidden) sync();
     };
-    window.addEventListener("blur", flush);
+    window.addEventListener("online", sync);
+    window.addEventListener("blur", sync);
     window.addEventListener("pagehide", flush);
     document.addEventListener("visibilitychange", hide);
     return () => {
       clearInterval(id);
-      window.removeEventListener("blur", flush);
+      window.removeEventListener("online", sync);
+      window.removeEventListener("blur", sync);
       window.removeEventListener("pagehide", flush);
       document.removeEventListener("visibilitychange", hide);
       flush();
@@ -123,7 +140,11 @@ export function useMediaTracking(
     };
   }, [courseId, sessionId, user.id, activityId, activityType]);
 
-  return { prior, error, readyToView: prior !== undefined || Boolean(error), record, event, stats, saveNow };
+  const syncMessage =
+    error || saveFailed
+      ? "Не удалось синхронизировать прогресс. Оставьте вкладку открытой, мы повторим попытку автоматически."
+      : undefined;
+  return { prior, syncMessage, readyToView: loaded || Boolean(error), record, event, stats, saveNow };
 }
 
 export function isActiveTab() {
