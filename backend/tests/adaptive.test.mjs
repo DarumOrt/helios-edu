@@ -455,7 +455,7 @@ test("P5: навыки, BKT, попытки, рекомендации и руч�
     assert.equal(result.isCorrect, true);
     assert.equal(result.skills[0].after, bkt(p, false, 1 / 3));
     p = result.skills[0].after;
-    result = await answer(firstAttempt, "q-short", "  Это ПРОМПТ для нейросети  ");
+    result = await answer(firstAttempt, "q-short", "  ПРОМПТ  ");
     assert.equal(result.isCorrect, true);
     assert.equal(result.skills[0].after, bkt(p, true, 0.05));
     await expect(
@@ -783,6 +783,26 @@ test("P5: навыки, BKT, попытки, рекомендации и руч�
     await submit(attempt);
     await expect(await send("DELETE", `${root}/activities/${test.id}`), 204);
     await expect(await send("DELETE", `${root}/sections/${unmarked.id}`), 409);
+  });
+
+  await t.test("короткий ответ совпадает целиком, включая запись числа", async () => {
+    const short = await addMaterial("quiz", "Короткие ответы");
+    const cases = [
+      ["2", "12", false],
+      ["2", "2.0", false],
+      ["2", " 2 ", true],
+      ["промпт", "это промпт", false],
+      [" обратная  связь ", "  ОБРАТНАЯ\t связь  ", true],
+      ["обратная связь", "обратнаясвязь", false],
+    ];
+    const items = cases.map(([correct], i) => ({ type: "short", text: `Вопрос ${i + 1}`, correct }));
+    await expect(await send("PUT", `${root}/quizzes/${short.id}/questions`, items), 200);
+    const attempt = await start(other, short);
+    for (const [i, [, given, expected]] of cases.entries()) {
+      assert.equal((await answer(attempt, attempt.questions[i].id, given, other)).isCorrect, expected, given);
+    }
+    assert.equal((await submit(attempt, other)).score, 2);
+    await expect(await send("DELETE", `${root}/activities/${short.id}`), 204);
   });
 
   await t.test("лимит попыток: сводка, 409 после последней, поле теста", async () => {

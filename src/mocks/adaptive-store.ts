@@ -454,6 +454,16 @@ export function masteries(userId: string, skills: StoredSkill[]): Map<string, Ma
 
 export const saveMastery = (row: Mastery) => state.mastery.set(masteryKey(row.userId, row.skillId), row);
 
+const normalizeShortAnswer = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
+
+export function isCorrect(q: Pick<StoredQuestion, "type" | "correct">, given: unknown) {
+  if (q.type === "short")
+    return (
+      typeof given === "string" && normalizeShortAnswer(given) === normalizeShortAnswer(String(q.correct))
+    );
+  return given === q.correct;
+}
+
 /** BKT (как в Cognitive Tutor): ответ с подсказкой считается как ошибка */
 export function bkt(
   p: number,

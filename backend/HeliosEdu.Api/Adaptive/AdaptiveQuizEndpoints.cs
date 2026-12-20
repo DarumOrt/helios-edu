@@ -136,6 +136,9 @@ public static partial class AdaptiveEndpoints
     private static async Task<QuizAttempt> Attempt(string attemptId, HttpContext http, LearningDbContext db) =>
         await db.QuizAttempts.SingleAsync(item => item.Id == attemptId && item.UserId == Actor(http).Id, http.RequestAborted);
 
+    private static string NormalizeShortAnswer(JsonElement value) =>
+        string.Join(' ', value.GetString()!.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
     private static async Task<IResult> Answer(string attemptId, HttpContext http, LearningDbContext db, AdaptiveEngine engine)
     {
         var token = http.RequestAborted;
@@ -153,7 +156,8 @@ public static partial class AdaptiveEndpoints
         if (!validGiven) return Invalid(new() { ["given"] = "Ответ не соответствует типу вопроса" });
         var correct = question.Type switch { "mcq" => given.GetInt32() == question.Correct.GetInt32(),
             "boolean" => given.GetBoolean() == question.Correct.GetBoolean(),
-            "short" => given.GetString()!.Trim().ToLowerInvariant().Contains(question.Correct.GetString()!.Trim().ToLowerInvariant(), StringComparison.Ordinal), _ => false };
+            "short" => string.Equals(NormalizeShortAnswer(given), NormalizeShortAnswer(question.Correct), StringComparison.OrdinalIgnoreCase),
+            _ => false };
         var counts = AdaptiveJson.Read<Dictionary<string, int>>(attempt.HintCounts);
         var hints = counts.GetValueOrDefault(question.Id);
         db.AttemptAnswers.Add(new AttemptAnswer { AttemptId = attemptId, QuestionId = question.Id, Given = given,

@@ -11,6 +11,7 @@ import {
   courseById,
   ensureSkills,
   event,
+  isCorrect,
   learn,
   masteries,
   materials,
@@ -290,14 +291,6 @@ function startAttempt(s: Scope, activityId: string) {
     activityId,
   });
   return ok({ attemptId: attempt.id, questions: questions.map(studentView) }, 201);
-}
-
-function isCorrect(q: StoredQuestion, given: unknown) {
-  if (q.type === "short")
-    return (
-      typeof given === "string" && given.trim().toLowerCase().includes(String(q.correct).trim().toLowerCase())
-    );
-  return given === q.correct;
 }
 
 async function answer(req: Request, attempt: Attempt, s: Scope) {

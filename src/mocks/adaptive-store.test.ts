@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { bkt } from "./adaptive-store";
+import { bkt, isCorrect } from "./adaptive-store";
+
+describe("Короткий ответ", () => {
+  it.each([
+    ["2", "12", false],
+    ["2", "2.0", false],
+    ["2", " 2 ", true],
+    ["промпт", "это промпт", false],
+    [" обратная  связь ", "  ОБРАТНАЯ\t связь  ", true],
+    ["обратная связь", "обратнаясвязь", false],
+  ] as const)("эталон «%s», ответ «%s»", (correct, given, expected) => {
+    expect(isCorrect({ type: "short", correct }, given)).toBe(expected);
+  });
+});
 
 // Демо-движок обязан считать так же, как AdaptiveEngine.Bkt в C#. Ожидаемые числа сняты с C# API.
 const skill = { pInit: 0.3, pLearn: 0.15, pSlip: 0.1, pGuess: 0.2 } as Parameters<typeof bkt>[1];

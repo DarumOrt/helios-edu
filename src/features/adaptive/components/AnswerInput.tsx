@@ -110,6 +110,11 @@ export function AnswerInput({
         onChange={(e) => onChange(e.target.value)}
         placeholder="Ваш ответ"
       />
+      {!disabled && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          Введите точный ответ. Регистр и лишние пробелы не учитываются.
+        </p>
+      )}
       {checked && typeof correct === "string" && (
         <p className="mt-2 text-sm text-muted-foreground">
           Правильный ответ: <span className="font-medium text-foreground">{correct}</span>
