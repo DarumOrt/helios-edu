@@ -32,4 +32,4 @@ command = "npm run verify:backend"
 [[actions]]
 name = "Остановить сервер"
 icon = "tool"
-command = "docker compose -p heliosedu --profile backend stop api storage db"
+command = "docker compose -p heliosedu --profile backend stop api presentation-converter storage db"

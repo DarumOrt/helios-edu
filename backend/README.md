@@ -62,8 +62,8 @@ docker compose -p heliosedu -f compose.yaml -f compose.backend.yaml --profile ba
 
 - `npm run build:backend` собирает API в контейнере .NET SDK. Сборку и серверные тесты запускайте по очереди, по одному процессу на машину.
 - `npm run verify:backend` собирает Next и запускает `npm run test:backend`. Если актуальная сборка Next уже есть, достаточно второй команды. Сначала остановите `npm run dev`.
-- [Сценарий](../scripts/test-backend.sh) временно останавливает локальные службы и пересоздаёт тестовый стек `heliostest`. Наборы меняют данные и перезапускают API. Для них нужна отдельная тестовая база. После прерывания проверьте состояние `heliosedu`. Подробные логи находятся в `.test-backend/`.
-- [Тестовый клиент](tests/client.mjs) учитывает `TEST_API_URL` и `TEST_DEMO_PASSWORD`. Для наборов с проверкой через Next сценарий задаёт `TEST_WEB_URL`. [CI](../.github/workflows/ci.yml) дополнительно проверяет отсутствие расхождений в сгенерированных типах и схеме.
+- [Сценарий](../scripts/test-backend.sh) поднимает `heliostest` с отдельными томами и [портами](../compose.testing.yaml). Наборы меняют данные и перезапускают только тестовый API. Рабочий `heliosedu` остаётся в исходном состоянии. Подробные журналы находятся в `.test-backend/`.
+- [Тестовый клиент](tests/client.mjs) получает `TEST_API_URL` и `TEST_WEB_URL` из сценария. Локально и в [CI](../.github/workflows/ci.yml) проверка `node scripts/api-types.mjs --check` завершается ошибкой при расхождении с живым API. Для записи файлов служит `npm run api:types`.
 
 ## Запуск API без контейнера
 
