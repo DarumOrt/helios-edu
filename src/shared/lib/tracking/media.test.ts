@@ -32,6 +32,27 @@ const merge = (prior: ProgressSnapshot | null, next: ProgressSnapshot) => ({
 });
 
 describe("просмотр PDF и видео в нескольких вкладках", () => {
+  it.each([
+    ["pdf", { totalPages: 49 }, 39, 40, 80],
+    ["video", { durationSec: 100 }, 89500, 90000, 90],
+  ] as const)(
+    "сравнивает точную долю просмотра %s до округления",
+    (activityType, fields, end, enough, coverage) => {
+      const sample = (length: number) => ({
+        ...pdf,
+        activityType,
+        ...fields,
+        media: { ...pdf.media!, watched: [[0, length]] },
+      });
+      const below = merge(null, sample(end));
+      expect(below).toMatchObject({ coverage, completed: false });
+      expect(merge(below, sample(end)).completed).toBe(false);
+      expect(merge({ ...below, media: undefined }, sample(end)).completed).toBe(false);
+      expect(merge(below, sample(enough)).completed).toBe(true);
+      expect(merge({ ...below, media: undefined, completed: true }, sample(end)).completed).toBe(true);
+    },
+  );
+
   it("объединяет страницы и время, повтор и запоздалый снимок сохраняют последнее место", () => {
     const tab2 = {
       ...pdf,

@@ -45,7 +45,8 @@ export function mediaProgress(prior: ProgressSnapshot | null | undefined, snapsh
   );
   return {
     coverage,
-    completed: Boolean(prior?.completed) || coverage >= (paged ? 80 : 90),
+    completed:
+      Boolean(prior?.completed) || (limit != null && limit > 0 && covered * 100 >= limit * (paged ? 80 : 90)),
     activeTimeSec: Math.min(
       604800,
       (prior?.activeTimeSec ?? 0) +

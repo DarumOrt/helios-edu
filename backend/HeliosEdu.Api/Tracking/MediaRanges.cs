@@ -45,7 +45,8 @@ public sealed record MediaRanges(long[][] Watched, long[][] Active, long Positio
         var paged = row.ActivityType is "pdf" or "presentation";
         var coverage = (int)Math.Min(100, Math.Floor(covered * 100d / limit + 0.5));
         row.Coverage = Math.Max(row.Coverage, coverage);
-        row.Completed |= row.Coverage >= (paged ? 80 : 90);
+        // Процент округляется только для отображения, ранее выданный зачёт сохраняется.
+        row.Completed |= covered * 100 >= limit * (paged ? 80 : 90);
         if (paged) row.PagesViewed = Math.Max(row.PagesViewed ?? 0, (int)Math.Min(limit, covered));
         row.ActiveTimeSec = (int)Math.Min(604800, row.ActiveTimeSec + Length(active) / 1000 - Length(prior.Active) / 1000);
         if (position.HasValue && PositionAt >= prior.PositionAt) row.Position = position;
