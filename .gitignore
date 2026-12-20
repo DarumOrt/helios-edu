@@ -45,5 +45,8 @@ test-results/
 .test-backend/
 mail-keys/
 
+# Локальные проекты и рендеры промороликов
+/brag-output/
+
 # Ресурсы установленной версии PDF.js
 /public/pdfjs/

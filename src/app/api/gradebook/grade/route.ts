@@ -1,6 +1,7 @@
 import { audit } from "@/mocks/audit-store";
 import { NextResponse } from "next/server";
 import { setGrade } from "@/mocks/gradebook-store";
+import { findActivity } from "@/mocks/course-store";
 import { backendForward } from "@/shared/lib/backend";
 import { demoCourseReviewer, readJson } from "@/mocks/management-guards";
 
@@ -25,9 +26,10 @@ export async function POST(req: Request) {
   const access = await demoCourseReviewer("grade.edit", body.courseId);
   if (access instanceof NextResponse) return access;
   const grade = body.grade ?? null;
-  if (grade !== null && (typeof grade !== "number" || !Number.isFinite(grade) || grade < 0))
+  const max = findActivity(body.courseId, body.itemId)?.activity.maxGrade ?? 100;
+  if (grade !== null && (typeof grade !== "number" || !Number.isFinite(grade) || grade < 0 || grade > max))
     return NextResponse.json(
-      { error: "Проверьте поля формы", fields: { grade: "Оценка — неотрицательное число" } },
+      { error: "Проверьте поля формы", fields: { grade: `Оценка — число от 0 до ${max}` } },
       { status: 400 },
     );
   const row = setGrade(body.courseId, body.userId, body.itemId, grade);

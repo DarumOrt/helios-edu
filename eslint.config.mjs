@@ -47,6 +47,7 @@ export default defineConfig([
     ".next/**",
     "out/**",
     "public/pdfjs/**",
+    "brag-output/**",
     "build/**",
     "coverage/**",
     "next-env.d.ts",

@@ -1,6 +1,6 @@
 import { demoFacultyCodes } from "@/mocks/faculties-store";
 import { audit, diff } from "@/mocks/audit-store";
-import { findCohort, setCourseCohorts } from "@/mocks/cohorts-store";
+import { findCohort, listCohorts, setCourseCohorts } from "@/mocks/cohorts-store";
 import { NextResponse } from "next/server";
 import { withCover } from "@/mocks/course-cover-store";
 import { findDemoCourse, updateDemoCourse } from "@/mocks/course-store";
@@ -44,7 +44,9 @@ export async function PATCH(req: Request, { params }: Ctx) {
     return fail(403, "Преподавателя и учебный год курса меняет организатор");
 
   const patch: Partial<CourseInput> = {};
-  if (body.cohortIds !== undefined) patch.cohortIds = body.cohortIds as string[];
+  const cohortIds = body.cohortIds as string[] | undefined;
+  const addCohortIds = body.addCohortIds as string[] | undefined;
+  const expectedCohortIds = body.expectedCohortIds as string[] | undefined;
   for (const key of ["title", "category", "description", "tutorId"] as const)
     if (body[key] !== undefined) patch[key] = str(body[key]) ?? "";
   // пустой факультет или год — «не указан»
@@ -57,19 +59,40 @@ export async function PATCH(req: Request, { params }: Ctx) {
   const fields = validateCourse(
     {
       ...patch,
+      cohortIds,
+      addCohortIds,
+      expectedCohortIds,
       status: patch.status ?? (body.faculty !== undefined ? existing.status : undefined),
       faculty: body.faculty !== undefined ? patch.faculty : existing.faculty,
     },
     true,
     demoFacultyCodes(existing.faculty),
   );
-  if (!fields.cohortIds && patch.cohortIds?.some((id) => !findCohort(id)))
+  if (!fields.cohortIds && (addCohortIds ?? cohortIds)?.some((id) => !findCohort(id)))
     fields.cohortIds = "Выберите существующие группы (не более 200)";
   if (patch.tutorId && !fields.tutorId && findDemoUser(patch.tutorId)?.role !== "tutor")
     fields.tutorId = "Выберите преподавателя";
   if (Object.keys(fields).length) return fail(400, "Проверьте поля формы", fields);
+  if (addCohortIds || cohortIds) {
+    const current = listCohorts()
+      .filter((group) => group.courseIds.includes(id))
+      .map((group) => group.id);
+    const expected = new Set(expectedCohortIds);
+    if (
+      cohortIds &&
+      (expectedCohortIds === undefined ||
+        current.length !== expected.size ||
+        current.some((group) => !expected.has(group)))
+    ) {
+      const message = "Группы курса изменились. Откройте карточку заново и проверьте список.";
+      return fail(409, message, { cohortIds: message });
+    }
+    const selected = cohortIds ?? [...new Set([...current, ...addCohortIds!])];
+    if (selected.length > 200)
+      return fail(400, "Проверьте поля формы", { cohortIds: "Выберите существующие группы (не более 200)" });
+    setCourseCohorts(id, selected);
+  }
   const course = updateDemoCourse(id, patch)!;
-  if (patch.cohortIds) setCourseCohorts(id, patch.cohortIds);
   await audit(
     "course.updated",
     `${course.code} · ${course.title}`,

@@ -110,10 +110,26 @@ test("P5: навыки, BKT, попытки, рекомендации и руч�
     ),
     200,
   );
-  await expect(await send("PATCH", `/api/cohorts/${cohort.id}`, { courseIds: [course.id] }, organizer), 200);
+  await expect(
+    await send(
+      "PATCH",
+      `/api/cohorts/${cohort.id}`,
+      { courseIds: [course.id], expectedCourseIds: [] },
+      organizer,
+    ),
+    200,
+  );
   t.after(async () => {
     await expect(await send("PUT", `/api/cohorts/${cohort.id}/members`, { memberIds: [] }, organizer), 200);
-    await expect(await send("PATCH", `/api/cohorts/${cohort.id}`, { courseIds: [] }, organizer), 200);
+    await expect(
+      await send(
+        "PATCH",
+        `/api/cohorts/${cohort.id}`,
+        { courseIds: [], expectedCourseIds: [course.id] },
+        organizer,
+      ),
+      200,
+    );
     assert.equal((await send("DELETE", `/api/cohorts/${cohort.id}`, undefined, organizer)).status, 204);
   });
   const section = await expect(await send("POST", `${root}/sections`, { title: "Основной модуль" }), 201);

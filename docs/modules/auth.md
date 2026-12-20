@@ -1,20 +1,16 @@
 # Модуль «auth» — вход, регистрация, сессии, пароли
 
-Устав и отчёт модуля (≤40 строк). Сессия модуля читает этот файл вместо истории; в конце задачи обновляет
-«Готово», «Ловушки», «Что осталось». Общие файлы (см. AGENTS.md → «Модули») — не трогать, а описать правку здесь
-в «Для основной сессии».
-
 ## Зона
 - C#: `backend/HeliosEdu.Api/Auth/` (кроме `AccessRules.cs` — общий)
 - Next: `src/features/auth/`, `src/app/login/`, `src/app/register/`, `src/app/api/auth/`, `src/shared/lib/registration.ts`
 - Тесты: `backend/tests/auth.test.mjs`, `lifecycle.test.mjs`, `accounts.test.mjs`
 
 ## Контракт
-- Сессия в httpOnly-cookie `helios-auth`, `/api/auth/login|register|logout|me|password` — `docs/backend/p8-trash-accounts.md`
+- Сессия в httpOnly-cookie `helios-auth` действует 8 часов. [Обработчики](../../backend/HeliosEdu.Api/Auth/AuthEndpoints.cs) отвечают за вход и выход, сведения о пользователе и активацию. [Заявки](../backend/p1-management.md) и [пароли](../backend/p8-trash-accounts.md) описаны отдельно.
 - Правила регистрации и пароля — `shared/lib/registration.ts` = `AuthEndpoints.ValidateRegistration` / `PasswordError`
 
 ## Проверки модуля
-`npm test -- registration` · `bash scripts/dotnet.sh build` · тесты бэкенда (`node --test backend/tests/auth.test.mjs`) — только через `npm run test:backend` у основной сессии
+`npm test -- registration` · `npm run build:backend` · тесты бэкенда (`node --test backend/tests/auth.test.mjs`) — только через `npm run test:backend` у основной сессии
 
 ## Готово
 - В режиме «Сервер» администратор переключает роль в рамках своей сессии. Маршрут /api/auth/preview создаёт личную копию курса с тестовыми аккаунтами. Возврат, выход или удаление сессии очищают её схему PostgreSQL. Запрос из вкладки со старой ролью получает 409 при записи.
@@ -35,10 +31,6 @@
 - Лимит входов общий для тестов: длинные наборы делать после `restart api` (так в CI)
 
 ## Что осталось
-- Самостоятельный запрос сброса пароля по почте: пока ссылку активации/установки отправляет администратор
+- Самостоятельный запрос сброса пароля по почте. Сейчас ссылку для установки пароля отправляют при одобрении заявки или через приглашение.
 
-Одноразовые ссылки: `/activate#token=…`, хеш в БД, 48 часов, отзыв при смене email/пароля/статуса.
-Параллельное использование сериализовано блокировкой аккаунта; все старые сессии отзываются.
-
-## Для основной сессии
-—
+Одноразовые ссылки `/activate#token=…` действуют 48 часов. В базе хранится хеш. Смена почты, пароля или статуса отзывает ссылку. При активации сервер блокирует аккаунт на время транзакции и отзывает старые сессии.

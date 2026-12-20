@@ -59,7 +59,15 @@ export async function POST(req: Request) {
     faculty: str(body.faculty) || undefined,
     academicYear: str(body.academicYear) || undefined,
   };
-  const fields = validateCourse(input, false, demoFacultyCodes());
+  const fields = validateCourse(
+    {
+      ...input,
+      addCohortIds: body.addCohortIds as string[] | undefined,
+      expectedCohortIds: body.expectedCohortIds as string[] | undefined,
+    },
+    false,
+    demoFacultyCodes(),
+  );
   if (!fields.cohortIds && input.cohortIds?.some((id) => !findCohort(id)))
     fields.cohortIds = "Выберите существующие группы (не более 200)";
   if (!fields.tutorId && findDemoUser(input.tutorId)?.role !== "tutor")
