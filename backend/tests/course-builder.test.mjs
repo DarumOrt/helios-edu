@@ -343,5 +343,63 @@ for (const [name, baseUrl] of [
       await expect(await send("DELETE", `${root}/sections/${first.id}`), 204);
       assert.deepEqual((await detail()).sections, []);
     });
+
+    await t.test(
+      "шкала задания сохраняет выставленные баллы, в том числе при одновременной проверке",
+      async (t) => {
+        t.after(async () => expect(await send("DELETE", root), 204));
+        const section = await addSection("Практика");
+        const task = await addActivity(section, { type: "assignment", title: "Работа" });
+        await expect(await send("PATCH", root, { faculty: "ИНЭК", status: "published" }), 200);
+        const userId = student.user.id;
+        await expect(await send("POST", `${root}/enrollment/students`, { userId }), 200);
+        const work = await expect(
+          await send(
+            "POST",
+            `/api/assignment/${task.id}/submit`,
+            { courseId: course.id, text: "Ответ" },
+            student,
+          ),
+          201,
+        );
+        const review = (grade) => send("POST", `/api/submissions/${work.id}/review`, { grade });
+        const mark = (grade) =>
+          send("POST", "/api/gradebook/grade", { courseId: course.id, itemId: task.id, userId, grade });
+        const scale = (maxGrade) => patch(task, { maxGrade });
+        const row = async () =>
+          (await expect(await get(baseUrl, `/api/gradebook?courseId=${course.id}`, tutor.cookie), 200))[0];
+
+        await expect(await review(90), 200);
+        await expect(await scale(91), 200);
+        await expect(await scale(90), 200);
+        await expect(await patch(task, { title: "Проверенная работа" }), 200);
+        const conflict = await expect(await scale(89), 409);
+        assert.equal(conflict.fields.maxGrade, "Максимум не может быть ниже уже выставленной оценки");
+        const access = (action) => send("POST", `${root}/enrollment/access/${action}/${userId}`, {});
+        await expect(await access("exclude"), 204);
+        await expect(await scale(50), 409);
+        await expect(await access("restore"), 204);
+        assert.equal((await row()).total, 100);
+        const own = `/api/assignment/${task.id}/submission?courseId=${course.id}`;
+        const { submission } = await expect(await get(baseUrl, own, student.cookie), 200);
+        assert.equal(submission.id, work.id);
+        assert.equal(submission.text, "Ответ");
+        assert.equal(submission.grade, 90);
+        await expect(await scale(120), 200);
+        await expect(await mark(110), 200);
+        await expect(await scale(null), 409);
+
+        for (const save of [review, mark]) {
+          await expect(await mark(40), 200);
+          await expect(await scale(100), 200);
+          const [grade, max] = await Promise.all([save(90), scale(50)]);
+          const saved = await row();
+          assert.deepEqual(
+            [grade.status, max.status, saved.items[0].grade, saved.items[0].max],
+            grade.ok ? [200, 409, 90, 100] : [400, 200, 40, 50],
+          );
+        }
+      },
+    );
   });
 }

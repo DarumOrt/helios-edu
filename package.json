@@ -19,7 +19,7 @@
     "test:backend": "node scripts/run-bash.mjs scripts/test-backend.sh",
     "verify:backend": "npm run build && npm run test:backend",
     "build:backend": "node scripts/run-bash.mjs scripts/dotnet.sh build",
-    "test:tools": "node --test scripts/run-bash.test.mjs"
+    "test:tools": "node --test scripts/*.test.mjs"
   },
   "dependencies": {
     "class-variance-authority": "0.7.1",

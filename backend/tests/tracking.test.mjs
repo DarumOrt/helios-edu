@@ -123,6 +123,83 @@ for (const [name, baseUrl] of [
       },
     );
 
+    await t.test("зачёт документа и видео по точной доле просмотра до округления", async () => {
+      for (const [type, src, fields, below, enough, percent] of [
+        ["pdf", "/demo/quality-guide.pdf", { totalPages: 49 }, 39, 40, 80],
+        ["video", "/media/lesson-matan.mp4", { durationSec: 100 }, 89500, 90000, 90],
+      ]) {
+        const created = await send(tutor, "/api/courses/c-dor-ai/sections/s1/activities", {
+          type,
+          title: "Порог просмотра",
+          src,
+        });
+        assert.equal(created.status, 201);
+        const { id } = await created.json();
+        try {
+          const progress = () => read(student, `/api/tracking/progress?courseId=c-dor-ai&activityId=${id}`);
+          const save = async (end) =>
+            assert.equal(
+              (
+                await send(student, "/api/tracking/progress", {
+                  courseId: "c-dor-ai",
+                  activityId: id,
+                  sessionId: session,
+                  ...fields,
+                  media: { watched: [[0, end]], active: [], positionAt: Date.now() },
+                })
+              ).status,
+              200,
+            );
+          await save(below);
+          await save(below);
+          const partial = await progress();
+          assert.equal(partial.coverage, percent);
+          assert.equal(partial.completed, false);
+          await save(enough);
+          await save(below);
+          assert.equal((await progress()).completed, true);
+        } finally {
+          const removed = await fetch(`${baseUrl}/api/courses/c-dor-ai/activities/${id}`, {
+            method: "DELETE",
+            headers: { Cookie: tutor.cookie, Origin: origin, "X-Helios-Client": "web" },
+          });
+          assert.ok(removed.ok);
+        }
+      }
+    });
+
+    await t.test(
+      "презентация без файла не принимает новый зачёт и события, прежние данные остаются",
+      async () => {
+        const path = "/api/tracking/progress?courseId=c-dor-ai&activityId=mp1";
+        const before = await read(student, path);
+        const snapshot = {
+          courseId: "c-dor-ai",
+          activityId: "mp1",
+          sessionId: session,
+          completed: true,
+          coverage: 100,
+        };
+        assert.equal((await send(student, "/api/tracking/progress", snapshot)).status, 409);
+        assert.deepEqual(
+          await (
+            await send(student, "/api/tracking/events", {
+              courseId: snapshot.courseId,
+              events: [{ ...snapshot, verb: "opened" }],
+            })
+          ).json(),
+          { ok: true, accepted: 0 },
+        );
+        for (const type of ["activity.viewed", "activity.completed"]) {
+          assert.equal(
+            (await send(student, "/api/me/courses/c-dor-ai/events", { type, activityId: "mp1" })).status,
+            409,
+          );
+        }
+        assert.deepEqual(await read(student, path), before);
+      },
+    );
+
     await t.test("события: «пульс» и чужие материалы не сохраняются, не больше 200 за раз", async () => {
       const event = (verb, extra = {}) => ({
         sessionId: session,

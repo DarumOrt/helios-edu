@@ -3,6 +3,7 @@
 .next
 node_modules
 public/pdfjs
+brag-output
 out
 coverage
 *.log

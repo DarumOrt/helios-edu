@@ -1,6 +1,6 @@
 import { getDemoActor } from "@/mocks/demo-actor";
 import { NextResponse } from "next/server";
-import { upsert, getProgress } from "@/mocks/tracking-store";
+import { canTrackActivity, upsert, getProgress } from "@/mocks/tracking-store";
 import { backendForward } from "@/shared/lib/backend";
 import type { ProgressSnapshot } from "@/shared/lib/tracking/types";
 
@@ -12,6 +12,8 @@ export async function POST(req: Request) {
   if ((await getDemoActor()).role === "admin") return NextResponse.json({ ok: true, accepted: 0 });
   try {
     const snapshot = (await req.json()) as ProgressSnapshot & { courseId: string };
+    if (!canTrackActivity(snapshot.courseId, snapshot.activityId))
+      return NextResponse.json({ error: "Просмотр этого материала недоступен" }, { status: 409 });
     upsert(snapshot, snapshot.courseId);
     return NextResponse.json({ ok: true, accepted: 1 });
   } catch {

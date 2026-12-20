@@ -6,7 +6,7 @@ import type {
   LessonStatRow,
   TrackedActivityType,
 } from "@/shared/lib/tracking/types";
-import { mediaProgress } from "@/shared/lib/tracking/media";
+import { canTrackMaterial, mediaProgress } from "@/shared/lib/tracking/media";
 import { users, cohorts } from "./data";
 import { findDemoCourse, listDemoCourses } from "./course-store";
 
@@ -149,6 +149,14 @@ function seed() {
     totalPages: 8,
     ts: now - 86400000,
   });
+}
+
+export function canTrackActivity(courseId: string, activityId: string) {
+  return (
+    findDemoCourse(courseId)?.sections?.some((section) =>
+      section.activities.some((a) => a.id === activityId && canTrackMaterial(a)),
+    ) ?? false
+  );
 }
 
 export function upsert(s: ProgressSnapshot, courseId = "c-dor-ai") {

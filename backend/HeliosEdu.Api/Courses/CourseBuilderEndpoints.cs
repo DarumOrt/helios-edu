@@ -245,7 +245,15 @@ public static class CourseBuilderEndpoints
             Positions(db, to); // Перенос — в конец целевого модуля, как в моке.
             activity = moved;
         }
+        var previousMax = activity.MaxGrade ?? 100;
         values.Apply(activity);
+        var max = activity.MaxGrade ?? 100;
+        if (max != previousMax && await db.Grades.AnyAsync(grade =>
+                grade.CourseId == course.Id && grade.ActivityId == activity.Id && grade.Value > max, context.RequestAborted))
+        {
+            const string message = "Максимум не может быть ниже уже выставленной оценки";
+            return Fail(409, message, new() { ["maxGrade"] = message });
+        }
         var changes = Compare(before, Fields(activity, to));
         if (changes.Count > 0)
             AuditLog.Write(db, context, "activity.updated", "activity", activity.Id, Name(course, activity.Title), changes);

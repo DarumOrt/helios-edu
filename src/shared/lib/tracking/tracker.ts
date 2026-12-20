@@ -89,7 +89,12 @@ class Tracker {
       body,
       keepalive: true,
     })
-      .then((response) => response.ok)
+      .then(async (response) => {
+        if (!response.ok) return false;
+        const result = await response.json();
+        // В режиме инспекции API не записывает просмотр.
+        return result.accepted === 0 ? undefined : result.accepted === 1;
+      })
       .catch(() => false);
   }
 }

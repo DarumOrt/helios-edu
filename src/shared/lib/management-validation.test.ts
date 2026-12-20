@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateCohort, validateCourse, validateUser } from "./management-validation";
+import { courseGroupPatch, validateCohort, validateCourse, validateUser } from "./management-validation";
 
 // Тексты — как в ManagementInput.cs и docs/backend/p1-management.md.
 describe("validateUser", () => {
@@ -48,6 +48,26 @@ describe("validateCourse", () => {
     expect(
       validateCourse({ cohortIds: Array.from({ length: 201 }, (_, i) => `co-${i}`) }, true).cohortIds,
     ).toBe("Выберите существующие группы (не более 200)");
+  });
+
+  it("карточка курса передаёт только изменения и сверяет исходный состав при снятии", () => {
+    expect(courseGroupPatch(["А", "Б"], ["Б", "А"])).toEqual({});
+    expect(courseGroupPatch(["А"], ["А", "Б"])).toEqual({ addCohortIds: ["Б"] });
+    expect(courseGroupPatch(["А"], [])).toEqual({ cohortIds: [], expectedCohortIds: ["А"] });
+    expect(courseGroupPatch(["А"], ["Б"])).toEqual({ cohortIds: ["Б"], expectedCohortIds: ["А"] });
+  });
+
+  it("добавление и замена групп взаимоисключающие, лимит действует для обоих списков", () => {
+    expect(validateCourse({ addCohortIds: ["А"], cohortIds: [] }, true).cohortIds).toBeTruthy();
+    expect(validateCourse({ expectedCohortIds: [] }, true).cohortIds).toBeTruthy();
+    expect(validateCourse({ ...course, addCohortIds: ["А"] }).cohortIds).toBeTruthy();
+    for (const length of [199, 200, 201]) {
+      const ids = Array.from({ length }, (_, i) => String(i));
+      expect(Boolean(validateCourse({ addCohortIds: ids }, true).cohortIds)).toBe(length > 200);
+      expect(Boolean(validateCourse({ cohortIds: [], expectedCohortIds: ids }, true).cohortIds)).toBe(
+        length > 200,
+      );
+    }
   });
 
   it("код — заглавные буквы, дефис и три цифры", () => {

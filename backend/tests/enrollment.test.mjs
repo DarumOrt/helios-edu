@@ -70,8 +70,31 @@ for (const [name, baseUrl] of [
       const grouped = await login(baseUrl, users[0].user.email, users[0].temporaryPassword);
       const manual = await login(baseUrl, users[2].user.email, users[2].temporaryPassword);
       const self = await login(baseUrl, users[3].user.email, users[3].temporaryPassword);
+      const ids = groups.map((g) => g.id);
+      await expect(await send(tutor, "PATCH", root, { status: "published" }));
+      await Promise.all(
+        [tutor, organizer].map(async (actor, i) =>
+          expect(await send(actor, "PATCH", root, { addCohortIds: [ids[i], ids[i]] })),
+        ),
+      );
+      const roster = async () => expect(await get(baseUrl, `${root}/enrollment`, tutor.cookie));
+      assert.deepEqual((await roster()).cohortIds.sort(), [...ids].sort());
+      await expect(await send(tutor, "PATCH", root, { addCohortIds: [ids[0]] }));
+      await expect(await send(tutor, "PATCH", root, { addCohortIds: ["missing"] }), 400);
+      await expect(await send(tutor, "PATCH", root, { addCohortIds: ids, cohortIds: [] }), 400);
+      await expect(await send(tutor, "PATCH", root, { cohortIds: [] }), 409);
       await expect(
-        await send(tutor, "PATCH", root, { cohortIds: groups.map((g) => g.id), status: "published" }),
+        await send(organizer, "PATCH", root, {
+          title: "Устаревшее название",
+          expectedCohortIds: [ids[0]],
+          cohortIds: [],
+        }),
+        409,
+      );
+      assert.equal((await expect(await get(baseUrl, root, tutor.cookie))).title, payload.title);
+      await expect(
+        await send(organizer, "PATCH", `/api/cohorts/${ids[0]}`, { courseIds: [], expectedCourseIds: [] }),
+        409,
       );
       await expect(await send(tutor, "PATCH", root, { cohortIds: ["missing"] }), 400);
       await expect(await send(tutor, "PATCH", root, { tutorId: stranger.user.id }), 403);
@@ -176,6 +199,7 @@ for (const [name, baseUrl] of [
         await expect(await access(stranger, action, target), 404);
       }
       await expect(await access(tutor, "exclude", grouped.user.id), 204);
+      await expect(await send(tutor, "PATCH", root, { addCohortIds: ids }));
       await expect(await get(baseUrl, root, grouped.cookie), 404);
       await expect(await send(grouped, "POST", `${root}/enroll`, { keyword: "Секрет 2026" }), 403);
       await expect(
@@ -210,7 +234,7 @@ for (const [name, baseUrl] of [
       info = await expect(await get(baseUrl, `${root}/enrollment`, tutor.cookie));
       assert.ok(!info.cohortIds.includes(groups[0].id));
       assert.ok(!info.students.some((s) => s.id === users[1].user.id));
-      await expect(await send(tutor, "PATCH", root, { cohortIds: groups.map((g) => g.id) }));
+      await expect(await send(tutor, "PATCH", root, { addCohortIds: [ids[0]] }));
       const groupedEnrollment = `${root}/enrollment/students/${grouped.user.id}`;
       const manualEnrollment = `${root}/enrollment/students/${manual.user.id}`;
       info = await expect(await get(baseUrl, `${root}/enrollment`, tutor.cookie));
@@ -225,7 +249,9 @@ for (const [name, baseUrl] of [
       await expect(await get(baseUrl, root, manual.cookie), 404);
       await expect(await send(tutor, "POST", `${root}/enrollment/students`, { userId: grouped.user.id }));
       await expect(await send(tutor, "POST", `${root}/enrollment/students`, { userId: manual.user.id }));
-      await expect(await send(tutor, "PATCH", root, { cohortIds: [] }));
+      await expect(
+        await send(tutor, "PATCH", root, { cohortIds: [], expectedCohortIds: [...ids].reverse() }),
+      );
       info = await expect(await get(baseUrl, `${root}/enrollment`, tutor.cookie));
       assert.equal(info.students.length, 3);
       await expect(await send(tutor, "PUT", `${root}/enrollment/key`, { keyword: "Новый секрет" }));
@@ -238,7 +264,13 @@ for (const [name, baseUrl] of [
       await expect(await send(student, "POST", `${root}/enroll`, { keyword: "Новый секрет" }), 404);
     } finally {
       if (course) {
-        await send(tutor, "PATCH", `/api/courses/${course.id}`, { cohortIds: [] });
+        const current = await expect(
+          await get(baseUrl, `/api/courses/${course.id}/enrollment`, tutor.cookie),
+        );
+        await send(tutor, "PATCH", `/api/courses/${course.id}`, {
+          cohortIds: [],
+          expectedCohortIds: current.cohortIds,
+        });
         await send(tutor, "DELETE", `/api/courses/${course.id}`);
       }
       for (const group of groups) await send(organizer, "DELETE", `/api/cohorts/${group.id}`);

@@ -26,7 +26,8 @@ export async function PATCH(req: Request, { params }: Ctx) {
 
   const actor = await demoActorWith("cohort.manage");
   if (actor instanceof NextResponse) return actor;
-  if (!findCohort(id)) return fail(404, "not found");
+  const existing = findCohort(id);
+  if (!existing) return fail(404, "not found");
   const body = await readJson(req);
   if (!body) return fail(400, "Некорректный запрос");
 
@@ -42,7 +43,22 @@ export async function PATCH(req: Request, { params }: Ctx) {
       fields.courseIds = "Есть неизвестные курсы";
     else patch.courseIds = ids as string[];
   }
+  const expected = body.expectedCourseIds;
+  if (
+    expected !== undefined &&
+    (!patch.courseIds || !Array.isArray(expected) || expected.some((id) => typeof id !== "string"))
+  )
+    fields.courseIds = "Проверьте исходный список курсов";
   if (Object.keys(fields).length) return fail(400, "Проверьте поля формы", fields);
+  if (patch.courseIds) {
+    const initial = new Set(expected as string[] | undefined);
+    if (
+      expected === undefined ||
+      existing.courseIds.length !== initial.size ||
+      existing.courseIds.some((course) => !initial.has(course))
+    )
+      return fail(409, "Курсы группы изменились. Обновите страницу и проверьте список.");
+  }
   const sameName = patch.name ? findCohortByName(patch.name) : undefined;
   if (sameName && sameName.id !== id)
     return fail(409, "Группа с таким названием уже есть", { name: "Группа с таким названием уже есть" });

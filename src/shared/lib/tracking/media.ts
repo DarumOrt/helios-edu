@@ -1,4 +1,15 @@
+import type { Activity } from "@/shared/types/domain";
 import type { ProgressSnapshot } from "./types";
+
+/** У презентации по старой ссылке без PDF нет доступных плееру слайдов. */
+export function canTrackMaterial(activity: Pick<Activity, "type" | "src">) {
+  if (activity.type !== "presentation" && activity.type !== "pdf") return true;
+  const src = activity.src?.trim();
+  return Boolean(
+    src &&
+    (activity.type === "pdf" || src.startsWith("/api/files/") || /\.pdf$/i.test(src.split(/[?#]/, 1)[0])),
+  );
+}
 
 // Полуоткрытые интервалы. Видео и активное время измеряются в мс, PDF — в страницах с нуля.
 export interface MediaRanges {
@@ -34,7 +45,8 @@ export function mediaProgress(prior: ProgressSnapshot | null | undefined, snapsh
   );
   return {
     coverage,
-    completed: Boolean(prior?.completed) || coverage >= (paged ? 80 : 90),
+    completed:
+      Boolean(prior?.completed) || (limit != null && limit > 0 && covered * 100 >= limit * (paged ? 80 : 90)),
     activeTimeSec: Math.min(
       604800,
       (prior?.activeTimeSec ?? 0) +

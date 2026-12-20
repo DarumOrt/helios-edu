@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { pickActivityFields, validateActivity, validateQuestions } from "./content-validation";
+import {
+  pickActivityFields,
+  remainingAttempts,
+  validateActivity,
+  validateQuestions,
+} from "./content-validation";
+
+it("остаток попыток после изменения лимита", () => {
+  expect(remainingAttempts(3, 2)).toBe(1);
+  expect(remainingAttempts(2, 2)).toBe(0);
+  expect(remainingAttempts(1, 2)).toBe(0);
+  expect(remainingAttempts(null, 2)).toBeNull();
+  expect(remainingAttempts(undefined, 2)).toBeNull();
+});
 
 describe("validateQuestions — вопросы теста", () => {
   it("правильный набор с подсказками", () => {

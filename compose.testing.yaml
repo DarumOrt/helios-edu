@@ -1,7 +1,14 @@
 # Только для изолированного тестового стека. В production этот файл не подключать.
 services:
+  # Отдельные порты позволяют тестам перезапускать API, пока работает локальный сервер.
+  storage:
+    ports: !override
+      - "127.0.0.1:18333:8333"
   api:
+    ports: !override
+      - "127.0.0.1:18080:8080"
     environment:
       Mail__AllowInsecure: "true"
+      Storage__PublicUrl: http://127.0.0.1:18333
     extra_hosts:
       - "host.docker.internal:host-gateway"

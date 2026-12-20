@@ -110,10 +110,26 @@ test("P5: навыки, BKT, попытки, рекомендации и руч�
     ),
     200,
   );
-  await expect(await send("PATCH", `/api/cohorts/${cohort.id}`, { courseIds: [course.id] }, organizer), 200);
+  await expect(
+    await send(
+      "PATCH",
+      `/api/cohorts/${cohort.id}`,
+      { courseIds: [course.id], expectedCourseIds: [] },
+      organizer,
+    ),
+    200,
+  );
   t.after(async () => {
     await expect(await send("PUT", `/api/cohorts/${cohort.id}/members`, { memberIds: [] }, organizer), 200);
-    await expect(await send("PATCH", `/api/cohorts/${cohort.id}`, { courseIds: [] }, organizer), 200);
+    await expect(
+      await send(
+        "PATCH",
+        `/api/cohorts/${cohort.id}`,
+        { courseIds: [], expectedCourseIds: [course.id] },
+        organizer,
+      ),
+      200,
+    );
     assert.equal((await send("DELETE", `/api/cohorts/${cohort.id}`, undefined, organizer)).status, 204);
   });
   const section = await expect(await send("POST", `${root}/sections`, { title: "Основной модуль" }), 201);
@@ -421,6 +437,23 @@ test("P5: навыки, BKT, попытки, рекомендации и руч�
       200,
     );
     assert.deepEqual(hint, { level: 1, text: "Ответ — первый", hintsLeft: 0 });
+    const attemptsPath = `${root}/quizzes/${quiz.id}/attempts`;
+    const summary = await read(attemptsPath, student);
+    const saved = summary.current.questions;
+    assert.equal(summary.current.attemptId, firstAttempt.attemptId);
+    assert.equal(summary.used, 0);
+    assert.deepEqual(saved[0].answer, { given: 0, isCorrect: true, correct: 0 });
+    assert.deepEqual(saved[1].answer, { given: false, isCorrect: false, correct: true });
+    assert.deepEqual(saved[2].revealedHints, ["Ответ — первый"]);
+    assert.ok(saved.every((q) => !("correct" in q) && !("hints" in q)));
+    assert.ok(saved.slice(2).every((q) => !("answer" in q)));
+    assert.ok(!("revealedHints" in saved[0]));
+    assert.deepEqual(await expect(await send("POST", attemptsPath, {}, student), 200), summary.current);
+    assert.ok(!("current" in (await read(attemptsPath, other))));
+    if (process.env.TEST_WEB_URL) {
+      const viaNext = await expect(await get(process.env.TEST_WEB_URL, attemptsPath, student.cookie), 200);
+      assert.deepEqual(viaNext, summary);
+    }
     assert.equal(
       (
         await expect(
@@ -439,9 +472,14 @@ test("P5: навыки, BKT, попытки, рекомендации и руч�
     assert.equal(result.isCorrect, true);
     assert.equal(result.skills[0].after, bkt(p, false, 1 / 3));
     p = result.skills[0].after;
-    result = await answer(firstAttempt, "q-short", "  Это ПРОМПТ для нейросети  ");
+    result = await answer(firstAttempt, "q-short", "  ПРОМПТ  ");
     assert.equal(result.isCorrect, true);
     assert.equal(result.skills[0].after, bkt(p, true, 0.05));
+    const restored = (await read(attemptsPath, student)).current.questions;
+    assert.equal(restored.filter((q) => q.answer).length, 4);
+    assert.equal(restored[3].answer.given, "  ПРОМПТ  ");
+    assert.deepEqual(restored[2].revealedHints, ["Ответ — первый"]);
+    assert.equal((await mastery(a)).pKnown, result.skills[0].after);
     await expect(
       await send(
         "POST",
@@ -453,6 +491,7 @@ test("P5: навыки, BKT, попытки, рекомендации и руч�
     );
     const score = await submit(firstAttempt);
     assert.deepEqual(score, { score: 3, max: 6, percent: 50 });
+    assert.ok(!("current" in (await read(attemptsPath, student))));
     assert.deepEqual(await submit(firstAttempt), score);
     await expect(
       await send(
@@ -672,6 +711,10 @@ test("P5: навыки, BKT, попытки, рекомендации и руч�
       200,
     );
     assert.equal(hint.text, "Первая подсказка");
+    const view = (await read(`${root}/quizzes/${quiz.id}/attempts`, other)).current;
+    assert.equal(view.questions.length, snapshot.questions.length);
+    assert.deepEqual(view.questions[0].revealedHints, ["Первая подсказка"]);
+    assert.ok(!("answer" in view.questions[0]));
     await expect(await send("DELETE", `${root}/activities/${quiz.id}`), 204);
     assert.equal((await answer(snapshot, "q-a", 0, other)).isCorrect, true);
     const result = await submit(snapshot, other);
@@ -769,6 +812,26 @@ test("P5: навыки, BKT, попытки, рекомендации и руч�
     await expect(await send("DELETE", `${root}/sections/${unmarked.id}`), 409);
   });
 
+  await t.test("короткий ответ совпадает целиком, включая запись числа", async () => {
+    const short = await addMaterial("quiz", "Короткие ответы");
+    const cases = [
+      ["2", "12", false],
+      ["2", "2.0", false],
+      ["2", " 2 ", true],
+      ["промпт", "это промпт", false],
+      [" обратная  связь ", "  ОБРАТНАЯ\t связь  ", true],
+      ["обратная связь", "обратнаясвязь", false],
+    ];
+    const items = cases.map(([correct], i) => ({ type: "short", text: `Вопрос ${i + 1}`, correct }));
+    await expect(await send("PUT", `${root}/quizzes/${short.id}/questions`, items), 200);
+    const attempt = await start(other, short);
+    for (const [i, [, given, expected]] of cases.entries()) {
+      assert.equal((await answer(attempt, attempt.questions[i].id, given, other)).isCorrect, expected, given);
+    }
+    assert.equal((await submit(attempt, other)).score, 2);
+    await expect(await send("DELETE", `${root}/activities/${short.id}`), 204);
+  });
+
   await t.test("лимит попыток: сводка, 409 после последней, поле теста", async () => {
     const limited = await expect(
       await send("POST", `${root}/sections/${section.id}/activities`, {
@@ -787,11 +850,21 @@ test("P5: навыки, BKT, попытки, рекомендации и руч�
     );
     await expect(
       await send("PUT", `${root}/quizzes/${limited.id}/questions`, [
-        { type: "boolean", text: "Одна попытка?", correct: true },
+        { type: "boolean", text: "Одна попытка?", correct: true, skillId: a.id },
+        { type: "boolean", text: "Другой вопрос", correct: true, skillId: a.id },
       ]),
       200,
     );
     const summary = (actor = other) => read(`${root}/quizzes/${limited.id}/attempts`, actor);
+    const setLimit = async (maxAttempts) =>
+      expect(await send("PATCH", `${root}/activities/${limited.id}`, { maxAttempts }), 200);
+    const route = async () => (await next(other)).recommendation;
+    // Оставляем доступным навык A, чтобы проверять именно выбор теста, независимо от предыдущих ответов.
+    for (const skill of await read(skillsPath)) {
+      if (skill.id !== a.id) await override(skill, "master", other);
+    }
+    await override(a, "reset", other);
+    assert.equal((await route()).activityId, limited.id);
     assert.deepEqual(await summary(), { maxAttempts: 1, used: 0, open: false });
     // сводка не начинает попытку; преподавателю она закрыта
     assert.equal((await get(apiUrl, `${root}/quizzes/${limited.id}/attempts`, tutor.cookie)).status, 403);
@@ -799,9 +872,40 @@ test("P5: навыки, BKT, попытки, рекомендации и руч�
     assert.equal((await summary()).open, true);
     await answer(attempt, attempt.questions[0].id, true, other);
     await submit(attempt, other);
-    assert.deepEqual(await summary(), { maxAttempts: 1, used: 1, open: false, bestPercent: 100 });
+    assert.deepEqual(await summary(), { maxAttempts: 1, used: 1, open: false, bestPercent: 50 });
+    assert.equal((await route()).activityId, video.id);
+    const alternative = await addMaterial("quiz", "Другой тест по навыку A");
+    await expect(
+      await send("PUT", `${root}/quizzes/${alternative.id}/questions`, [
+        { type: "boolean", text: "Ещё вопрос", correct: true, skillId: a.id },
+      ]),
+      200,
+    );
+    assert.equal((await route()).activityId, alternative.id);
     const denied = await expect(await send("POST", `${root}/quizzes/${limited.id}/attempts`, {}, other), 409);
     assert.equal(denied.error, "Попытки закончились");
+    const pinPath = `${root}/adaptive/students/${other.user.id}/pin`;
+    await expect(await send("PUT", pinPath, { activityId: limited.id, reason: "Закрепить тест" }), 200);
+    const blocked = await route();
+    assert.equal(blocked.reasonCode, "pinned_by_teacher");
+    assert.equal(blocked.activityId, null);
+    assert.match(blocked.reasonText, /закончились попытки. Обратитесь к преподавателю/);
+    await setLimit(2);
+    assert.equal((await route()).activityId, limited.id);
+    const second = await start(other, limited);
+    await setLimit(1);
+    assert.equal((await summary()).current.attemptId, second.attemptId);
+    assert.equal((await route()).activityId, limited.id);
+    const resume = () => send("POST", `${root}/quizzes/${limited.id}/attempts`, {}, other);
+    assert.equal((await expect(await resume(), 200)).attemptId, second.attemptId);
+    await answer(second, second.questions[0].id, false, other);
+    await submit(second, other);
+    assert.deepEqual(await summary(), { maxAttempts: 1, used: 2, open: false, bestPercent: 50 });
+    await expect(await resume(), 409);
+    assert.equal((await route()).activityId, null);
+    await expect(await send("PUT", pinPath, { activityId: null, reason: "Снять закрепление" }), 204);
+    assert.equal((await route()).activityId, alternative.id);
+    await expect(await send("DELETE", `${root}/activities/${alternative.id}`), 204);
     // снять лимит — пустое значение
     assert.ok(
       !(
@@ -809,6 +913,13 @@ test("P5: навыки, BKT, попытки, рекомендации и руч�
         (await expect(await send("PATCH", `${root}/activities/${limited.id}`, { maxAttempts: null }), 200))
       ),
     );
+    assert.equal((await route()).activityId, limited.id);
+    const unlimited = await start(other, limited);
+    await setLimit(1);
+    assert.equal((await route()).activityId, limited.id);
+    assert.equal((await summary()).current.attemptId, unlimited.attemptId);
+    await submit(unlimited, other);
+    assert.equal((await route()).activityId, video.id);
     await expect(await send("DELETE", `${root}/activities/${limited.id}`), 204);
   });
 

@@ -1,46 +1,67 @@
 #!/usr/bin/env bash
-# Копия данных рабочего сервера: база, ключи почты и файлы (курсы, работы студентов).
-#   bash scripts/server/backup.sh             полная копия; хранилище файлов на время копирования останавливается
-#   bash scripts/server/backup.sh --no-files  только база и ключи (быстро, без остановки) — так делает выкладка
-# Копии лежат в BACKUP_DIR (по умолчанию /var/backups/heliosedu), старше BACKUP_KEEP_DAYS дней удаляются.
-# Копия на том же сервере не спасает от потери сервера: задайте BACKUP_UPLOAD_CMD (docs/deploy.md → «Копии»).
+# Полная копия останавливает хранилище на время архивации. Перед выкладкой — backup.sh --no-files.
 set -euo pipefail
+umask 077
 cd "$(dirname "$0")/../.."
-compose() { bash scripts/server/compose.sh "$@"; }
+source scripts/server/backup-lib.sh
 setting() { sed -n "s/^$1=//p" .env | tail -n 1; }
+
+kind=full
+if [[ $# == 1 && "$1" == --no-files ]]; then kind=quick
+elif [[ $# != 0 ]]; then fail "Использование: backup.sh [--no-files]"
+fi
 
 dir=$(setting BACKUP_DIR); dir=${dir:-/var/backups/heliosedu}
 keep=$(setting BACKUP_KEEP_DAYS); keep=${keep:-14}
+if [[ "$kind" == full ]]; then
+  full_keep=$(setting BACKUP_FULL_KEEP_DAYS)
+  keep=${full_keep:-$keep}
+fi
+[[ "$keep" =~ ^[0-9]+$ ]] || fail "Срок хранения должен быть целым числом дней"
 upload=$(setting BACKUP_UPLOAD_CMD)
-out="$dir/$(date +%Y%m%d-%H%M%S)"
-mkdir -p "$out"
-chmod 700 "$dir" "$out"
+version=$(site_version)
+folder="$dir/$kind"
+mkdir -p -- "$folder"
+chmod 700 -- "$folder"
+out="$folder/$(date +%Y%m%d-%H%M%S)"
+[[ ! -e "$out" ]] || fail "Копия уже существует: $out"
 
-# База: формат pg_dump -Fc (сжатый, восстанавливается pg_restore).
-compose exec -T db pg_dump -U helios -d helios_edu -Fc > "$out/db.dump"
-# Ключи почты: без них пароль SMTP и письма в очереди из базы не прочитать.
-compose exec -T api tar -C /var/helios-mail-keys -cf - . > "$out/mail-keys.tar"
-sed -n 's/^HELIOS_VERSION=//p' .version > "$out/version.txt"
+# Незавершённая копия не участвует в ротации.
+work=$(mktemp -d "$folder/.pending-XXXXXXXX")
+restart_storage=false
+cleanup() {
+  if [[ "$restart_storage" == true ]]; then compose start storage >/dev/null; fi
+  if [[ -d "$work" ]]; then rm -rf -- "$work"; fi
+}
+trap cleanup EXIT
+printf '%s\n' "$version" > "$work/version.txt"
+printf '%s\n' "$kind" > "$work/kind.txt"
+compose exec -T db pg_dump -U helios -d helios_edu -Fc > "$work/db.dump"
+compose exec -T api tar -C /var/helios-mail-keys -cf - . > "$work/mail-keys.tar"
 
-if [ "${1:-}" != "--no-files" ]; then
-  # Файлы копируем при остановленном хранилище, иначе копия может получиться битой.
-  storage=$(compose ps -aq storage)
+if [[ "$kind" == full ]]; then
+  storage=$(compose ps -q storage)
+  [[ -n "$storage" ]] || fail "Хранилище не запущено"
   image=$(docker inspect -f '{{.Config.Image}}' "$storage")
+  restart_storage=true
   compose stop storage >/dev/null
-  trap 'compose start storage >/dev/null' EXIT
-  docker run --rm --volumes-from "$storage" --entrypoint tar "$image" -C /data -cf - . > "$out/storage.tar"
+  docker run --rm --volumes-from "$storage:ro" --entrypoint tar "$image" -C /data -cf - . > "$work/storage.tar"
   compose start storage >/dev/null
-  trap - EXIT
+  restart_storage=false
 fi
 
-# Пустой файл — признак сбоя: такую копию не оставляем.
-for file in "$out"/db.dump "$out"/mail-keys.tar; do
-  [ -s "$file" ] || { echo "ОШИБКА: пустой файл $file"; rm -rf "$out"; exit 1; }
-done
+check_contents "$work" "$kind"
+checksums "$work" "$kind" > "$work/SHA256SUMS"
+mv -T "$work" "$out"
 echo "Копия: $out ($(du -sh "$out" | cut -f1))"
-
-if [ -n "$upload" ]; then
+if [[ -n "$upload" ]]; then
   $upload "$out"
-  echo "Копия отправлена: $upload"
+  echo "Копия отправлена"
 fi
-find "$dir" -mindepth 1 -maxdepth 1 -type d -mtime +"$keep" -exec rm -rf {} +
+
+# Только после создания и проверки замены того же типа. Старый плоский архив не трогаем.
+while IFS= read -r -d '' old; do
+  [[ "${old##*/}" =~ ^[0-9]{8}-[0-9]{6}$ && "$old" != "$out" ]] || continue
+  [[ -s "$old/SHA256SUMS" && -f "$old/kind.txt" && "$(<"$old/kind.txt")" == "$kind" ]] || continue
+  rm -rf -- "$old"
+done < <(find "$folder" -mindepth 1 -maxdepth 1 -type d -mtime "+$keep" -print0)

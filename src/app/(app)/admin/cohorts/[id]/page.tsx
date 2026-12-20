@@ -40,12 +40,12 @@ export default function CohortPage({ params }: { params: Promise<{ id: string }>
   const { data: courses } = useSWR<Course[]>("/api/courses", fetcher);
   const [dialog, setDialog] = useState<"rename" | "members" | "delete" | null>(null);
   // null — без несохранённых правок, показываем курсы группы с сервера
-  const [courseIds, setCourseIds] = useState<Set<string> | null>(null);
+  const [draft, setDraft] = useState<{ initial: string[]; chosen: Set<string> } | null>(null);
   const saving = useFormSubmit();
 
   const students = (users ?? []).filter((u) => u.role === "student");
   const members = students.filter((u) => cohort?.memberIds.includes(u.id));
-  const chosen = courseIds ?? new Set(cohort?.courseIds ?? []);
+  const chosen = draft?.chosen ?? new Set(cohort?.courseIds ?? []);
 
   async function removeMember(user: User) {
     if (!cohort) return;
@@ -61,11 +61,13 @@ export default function CohortPage({ params }: { params: Promise<{ id: string }>
   }
 
   async function saveCourses() {
-    if (!cohort) return;
-    const saved = await saving.run(() => adminApi.updateCohort(cohort.id, { courseIds: [...chosen] }));
+    if (!cohort || !draft) return;
+    const saved = await saving.run(() =>
+      adminApi.updateCohort(cohort.id, { courseIds: [...chosen], expectedCourseIds: draft.initial }),
+    );
     if (!saved) return;
     await refreshManagement();
-    setCourseIds(null);
+    setDraft(null);
     toast.success("Курсы группы сохранены", { description: `${saved.courseIds.length} курсов` });
   }
 
@@ -87,7 +89,7 @@ export default function CohortPage({ params }: { params: Promise<{ id: string }>
     const next = new Set(chosen);
     if (next.has(courseId)) next.delete(courseId);
     else next.add(courseId);
-    setCourseIds(next);
+    setDraft({ initial: draft?.initial ?? cohort?.courseIds ?? [], chosen: next });
   }
 
   return (
@@ -120,7 +122,7 @@ export default function CohortPage({ params }: { params: Promise<{ id: string }>
             }
           />
           {dialog === null && <FormError message={saving.error} />}
-          <div className="mt-4 grid gap-5 lg:grid-cols-2">
+          <div className="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-2">
             <Card>
               <CardHeader
                 title="Студенты"
@@ -176,7 +178,7 @@ export default function CohortPage({ params }: { params: Promise<{ id: string }>
                 icon={<BookOpen size={18} />}
                 action={
                   canManage &&
-                  courseIds !== null && (
+                  draft !== null && (
                     <Button size="sm" onClick={saveCourses} disabled={saving.pending}>
                       {saving.pending ? "Сохраняем…" : "Сохранить"}
                     </Button>

@@ -66,12 +66,7 @@ export function EnrollmentPanel({ courseId, readOnly = false }: { courseId: stri
             </CardBody>
           </Card>
         ) : (
-          <EnrollmentForm
-            key={JSON.stringify(data.cohortIds)}
-            courseId={courseId}
-            data={data}
-            cohorts={cohorts}
-          />
+          <EnrollmentForm key={courseId} courseId={courseId} data={data} cohorts={cohorts} />
         ))}
     </DataState>
   );
@@ -90,7 +85,8 @@ function EnrollmentForm({
   const [keyword, setKeyword] = useState("");
   const [q, setQ] = useState("");
   const [groupQuery, setGroupQuery] = useState("");
-  const [cohortIds, setCohortIds] = useState(data.cohortIds);
+  const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
+  const addCohortIds = selectedGroups.filter((id) => !data.cohortIds.includes(id));
   const [groupId, setGroupId] = useState("");
   const [change, setChange] = useState<AccessChange | null>(null);
   const [studentToRemove, setStudentToRemove] = useState<EnrolledStudent | null>(null);
@@ -141,8 +137,9 @@ function EnrollmentForm({
     }
   }
   async function saveGroups() {
-    if (await run(() => api.patch(root, { cohortIds }))) {
+    if (await run(() => api.patch(root, { addCohortIds }))) {
       await refresh();
+      setSelectedGroups([]);
       toast.success("Группы курса сохранены");
     }
   }
@@ -163,7 +160,6 @@ function EnrollmentForm({
       assigned: data.cohortIds.includes(selected.id),
     });
   }
-  const groupsChanged = [...cohortIds].sort().join() !== [...data.cohortIds].sort().join();
   const visibleGroups = cohorts.filter((g) => g.name.toLowerCase().includes(groupQuery.toLowerCase()));
   return (
     <div className="space-y-5">
@@ -302,9 +298,9 @@ function EnrollmentForm({
                   <input
                     type="checkbox"
                     disabled={data.cohortIds.includes(g.id)}
-                    checked={cohortIds.includes(g.id)}
+                    checked={data.cohortIds.includes(g.id) || selectedGroups.includes(g.id)}
                     onChange={(e) =>
-                      setCohortIds((ids) =>
+                      setSelectedGroups((ids) =>
                         e.target.checked ? [...ids, g.id] : ids.filter((id) => id !== g.id),
                       )
                     }
@@ -317,8 +313,8 @@ function EnrollmentForm({
               {!visibleGroups.length && <p className="text-sm text-muted-foreground">Группы не найдены.</p>}
             </fieldset>
             <FormError message={fields.cohortIds ?? ""} />
-            <Button disabled={pending || !groupsChanged} onClick={saveGroups}>
-              Сохранить группы ({cohortIds.length})
+            <Button disabled={pending || !addCohortIds.length} onClick={saveGroups}>
+              Добавить группы ({addCohortIds.length})
             </Button>
             <p className="text-xs text-muted-foreground">
               При снятии группы индивидуальные записи и записи по слову сохраняются.

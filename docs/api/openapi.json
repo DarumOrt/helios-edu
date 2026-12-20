@@ -1590,7 +1590,24 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttemptStart"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttemptStart"
+                }
+              }
+            }
           }
         }
       },
@@ -1711,7 +1728,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerResult"
+                }
+              }
+            }
           }
         }
       }
@@ -1731,7 +1755,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HintResult"
+                }
+              }
+            }
           }
         }
       }
@@ -1751,7 +1782,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttemptResult"
+                }
+              }
+            }
           }
         }
       }
@@ -1761,7 +1799,14 @@
         "tags": ["HeliosEdu.Api"],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdaptiveProgress"
+                }
+              }
+            }
           }
         }
       }
@@ -1771,7 +1816,14 @@
         "tags": ["HeliosEdu.Api"],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdaptiveNext"
+                }
+              }
+            }
           }
         }
       }
@@ -2777,6 +2829,41 @@
           }
         }
       },
+      "AdaptiveNext": {
+        "required": ["recommendation", "personal"],
+        "type": "object",
+        "properties": {
+          "recommendation": {
+            "$ref": "#/components/schemas/RecommendationInfo"
+          },
+          "personal": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonalMaterials"
+            }
+          }
+        }
+      },
+      "AdaptiveProgress": {
+        "required": ["progress", "skills", "materials"],
+        "type": "object",
+        "properties": {
+          "progress": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": ["integer", "string"],
+            "format": "int32"
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkillProgress"
+            }
+          },
+          "materials": {
+            "$ref": "#/components/schemas/MaterialProgress"
+          }
+        }
+      },
       "AnnouncementInfo": {
         "required": ["id", "courseId", "title", "body", "authorName", "createdAt", "canDelete"],
         "type": "object",
@@ -2805,6 +2892,105 @@
           }
         }
       },
+      "AnswerResult": {
+        "required": ["isCorrect", "correct", "skills"],
+        "type": "object",
+        "properties": {
+          "isCorrect": {
+            "type": "boolean"
+          },
+          "correct": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkillChange"
+            }
+          }
+        }
+      },
+      "AttemptItem": {
+        "required": ["id", "type", "text", "options", "skillId", "order", "hintsCount"],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "skillId": {
+            "type": ["null", "string"]
+          },
+          "order": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": ["integer", "string"],
+            "format": "int32"
+          },
+          "hintsCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": ["integer", "string"],
+            "format": "int32"
+          },
+          "revealedHints": {
+            "type": ["null", "array"],
+            "items": {
+              "type": "string"
+            }
+          },
+          "answer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SavedAnswer"
+              }
+            ]
+          }
+        }
+      },
+      "AttemptResult": {
+        "required": ["score", "max", "percent"],
+        "type": "object",
+        "properties": {
+          "score": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": ["integer", "string"],
+            "format": "int32"
+          },
+          "max": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": ["integer", "string"],
+            "format": "int32"
+          },
+          "percent": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": ["integer", "string"],
+            "format": "int32"
+          }
+        }
+      },
       "AttemptsSummary": {
         "required": ["maxAttempts", "used", "open", "bestPercent"],
         "type": "object",
@@ -2826,6 +3012,31 @@
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": ["null", "integer", "string"],
             "format": "int32"
+          },
+          "current": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AttemptStart"
+              }
+            ]
+          }
+        }
+      },
+      "AttemptStart": {
+        "required": ["attemptId", "questions"],
+        "type": "object",
+        "properties": {
+          "attemptId": {
+            "type": "string"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttemptItem"
+            }
           }
         }
       },
@@ -3806,6 +4017,25 @@
           }
         }
       },
+      "HintResult": {
+        "required": ["level", "text", "hintsLeft"],
+        "type": "object",
+        "properties": {
+          "level": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": ["integer", "string"],
+            "format": "int32"
+          },
+          "text": {
+            "type": "string"
+          },
+          "hintsLeft": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": ["integer", "string"],
+            "format": "int32"
+          }
+        }
+      },
       "ImportInput": {
         "required": ["requestId", "csv", "columns", "group"],
         "type": "object",
@@ -4213,6 +4443,22 @@
           }
         }
       },
+      "MaterialProgress": {
+        "required": ["done", "total"],
+        "type": "object",
+        "properties": {
+          "done": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": ["integer", "string"],
+            "format": "int32"
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": ["integer", "string"],
+            "format": "int32"
+          }
+        }
+      },
       "MediaRanges": {
         "required": ["watched", "active", "positionAt"],
         "type": "object",
@@ -4334,6 +4580,21 @@
           },
           "temporaryPassword": {
             "type": "string"
+          }
+        }
+      },
+      "PersonalMaterials": {
+        "required": ["skillId", "activityIds"],
+        "type": "object",
+        "properties": {
+          "skillId": {
+            "type": "string"
+          },
+          "activityIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -4481,6 +4742,27 @@
           }
         }
       },
+      "RecommendationInfo": {
+        "required": ["id", "activityId", "skillId", "reasonCode", "reasonText"],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "activityId": {
+            "type": ["null", "string"]
+          },
+          "skillId": {
+            "type": ["null", "string"]
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "reasonText": {
+            "type": "string"
+          }
+        }
+      },
       "RegisterRequest": {
         "required": ["name", "email", "consent"],
         "type": "object",
@@ -4502,6 +4784,41 @@
         "properties": {
           "status": {
             "type": "string"
+          }
+        }
+      },
+      "SavedAnswer": {
+        "required": ["given", "isCorrect", "correct"],
+        "type": "object",
+        "properties": {
+          "given": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "isCorrect": {
+            "type": "boolean"
+          },
+          "correct": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              }
+            ]
           }
         }
       },
@@ -4629,6 +4946,28 @@
           }
         }
       },
+      "SkillChange": {
+        "required": ["skillId", "before", "after", "status"],
+        "type": "object",
+        "properties": {
+          "skillId": {
+            "type": "string"
+          },
+          "before": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": ["number", "string"],
+            "format": "double"
+          },
+          "after": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": ["number", "string"],
+            "format": "double"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
       "SkillInfo": {
         "required": [
           "id",
@@ -4705,6 +5044,29 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "SkillProgress": {
+        "required": ["id", "title", "code", "pKnown", "status"],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "code": {
+            "type": ["null", "string"]
+          },
+          "pKnown": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": ["number", "string"],
+            "format": "double"
+          },
+          "status": {
+            "type": "string"
           }
         }
       },

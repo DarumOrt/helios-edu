@@ -1,22 +1,22 @@
 # Модуль «courses» — каталог, страница курса, конструктор, корзины, файлы
 
-Устав и отчёт модуля (≤40 строк). Сессия модуля читает этот файл вместо истории; в конце задачи обновляет
-«Готово», «Ловушки», «Что осталось». Общие файлы (см. AGENTS.md → «Модули») — не трогать, а описать правку здесь
-в «Для основной сессии».
-
 ## Зона
 - C#: `backend/HeliosEdu.Api/Courses/`, `Files/`
 - Next: `src/features/courses/`, `course-builder/`, `search/`, `src/app/(app)/courses/` (кроме страниц плеера),
   `src/app/api/courses/`, `catalog/`, `files/`, `src/shared/lib/content-validation.ts`, `file-rules.ts`, `upload.ts`
-- Тесты: `backend/tests/course-builder.test.mjs`, `catalog.test.mjs`, `files.test.mjs`, `trash.test.mjs`, `api.test.mjs`
+- Тесты в `backend/tests/` — `course-builder.test.mjs`, `catalog.test.mjs`, `files.test.mjs`, `trash.test.mjs`, `api.test.mjs`. Назначения и доступ проверяют [enrollment.test.mjs](../../backend/tests/enrollment.test.mjs) и [bulk-mail.test.mjs](../../backend/tests/bulk-mail.test.mjs).
 
 ## Контракт
-- `docs/backend/p2-course-builder.md`, `p6-files.md`, `p8-trash-accounts.md`; хранилище — `docs/adr/0001-object-storage.md`
+- [Конструктор](../backend/p2-course-builder.md), [файлы и преобразование конспектов](../backend/p6-files.md), [корзина](../backend/p8-trash-accounts.md), [решение по хранилищу](../adr/0001-object-storage.md).
+- Каталог показывает межфакультетский раздел при двух действующих факультетах и хотя бы одном видимом опубликованном курсе. Разделами управляет администратор. Студент получает доступ к материалам по правилам записи на курс. [Обработчики разделов](../../backend/HeliosEdu.Api/Courses/CatalogCollectionEndpoints.cs) и [проверки каталога](../../backend/tests/catalog.test.mjs).
+- При изменении форматов конспекта сверять [правила загрузки в Next](../../src/shared/lib/file-rules.ts) и [типы файлов в API](../../backend/HeliosEdu.Api/Files/StoredFile.cs). Выдача оригинала и PDF-копии описана в P6. [Приём файла](../../backend/HeliosEdu.Api/Files/FilesEndpoints.cs), [конвертация](../../backend/HeliosEdu.Api/Files/FileStorage.cs), [тесты хранилища](../../backend/tests/files.test.mjs).
 
 ## Проверки модуля
-`npm test -- content-validation file-rules` · `bash scripts/dotnet.sh build` · тесты бэкенда (files/trash/course-builder) — только через `npm run test:backend` у основной сессии
+
+`npm test -- content-validation file-rules enrollment` проверяет поля, загрузку и [правила записи](../../src/shared/lib/enrollment.test.ts). Серверные проверки — по [AGENTS.md](../../AGENTS.md).
 
 ## Готово
+- При параллельном назначении через «Участники» и карточку курса сохраняются обе добавленные группы. При устаревшей замене сервер возвращает `409`. Сценарии двух редакторов и сохранение индивидуальной записи проверяют [enrollment](../../backend/tests/enrollment.test.mjs) и [bulk-mail](../../backend/tests/bulk-mail.test.mjs).
 
 - Преподаватель выбирает факультет в карточке. Публикация требует заполненного факультета. Участники доступны для исключения, восстановления и массового изменения по выбранной группе с подтверждением последствий.
 - Конспект принимает PDF, DOC, DOCX, ODT, RTF и TXT, презентация — PDF, PPTX, PPT и ODP. Поля ссылки нет, после загрузки видно имя. Gotenberg готовит PDF-копию при загрузке. Оригинал и копия используют общую проверку доступа и очистку. В Chrome проверили DOCX с кириллицей, формулой и таблицей и совпадение скачанного оригинала по SHA-256. Ранее проверили загрузку PPTX, два слайда и скачивание оригинала.
@@ -40,6 +40,3 @@
 
 ## Что осталось
 - Проверить просмотр материалов на физическом телефоне и на опубликованном сайте.
-
-## Для основной сессии
-—

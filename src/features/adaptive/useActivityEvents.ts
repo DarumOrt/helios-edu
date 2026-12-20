@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect } from "react";
 import { mutate } from "swr";
 import { useSession } from "@/shared/auth/session";
 import { can } from "@/shared/auth/permissions";
@@ -8,13 +7,9 @@ import { revalidateCourseProgress } from "@/shared/lib/revalidate-course-progres
 import { adaptiveApi, adaptiveKeys } from "./api";
 
 // События просмотра материала для адаптивной модели (только ученик): открыл — viewed, досмотрел — completed.
-export function useActivityEvents(courseId: string, activityId: string | undefined, viewOnMount = false) {
+export function useActivityEvents(courseId: string, activityId: string | undefined) {
   const role = useSession((s) => s.role);
   const learner = can(role, "quiz.take");
-
-  useEffect(() => {
-    if (viewOnMount && learner && activityId) void adaptiveApi.event(courseId, "activity.viewed", activityId);
-  }, [learner, courseId, activityId, viewOnMount]);
 
   function onViewed() {
     if (learner && activityId) void adaptiveApi.event(courseId, "activity.viewed", activityId);

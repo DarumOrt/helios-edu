@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { deleteActivity, findActivity, updateActivity } from "@/mocks/course-store";
 import { hasSubmissions } from "@/mocks/submissions-store";
+import { hasGradeAbove } from "@/mocks/gradebook-store";
 import { demoCourseEditor, fail, readJson } from "@/mocks/management-guards";
 import { backendForward, getDataSource } from "@/shared/lib/backend";
 import { pickActivityFields, validateActivity } from "@/shared/lib/content-validation";
@@ -28,6 +29,15 @@ export async function PATCH(req: Request, { params }: Ctx) {
   const patch = pickActivityFields(found.activity.type as BuilderActivityType, body, true);
   const fields = validateActivity(patch, true);
   if (Object.keys(fields).length) return fail(400, "Проверьте поля формы", fields);
+  const max = patch.maxGrade ?? 100;
+  if (
+    patch.maxGrade !== undefined &&
+    max !== (found.activity.maxGrade ?? 100) &&
+    hasGradeAbove(id, activityId, max)
+  ) {
+    const message = "Максимум не может быть ниже уже выставленной оценки";
+    return fail(409, message, { maxGrade: message });
+  }
   const result = updateActivity(id, activityId, {
     ...patch,
     ...(typeof patch.due === "string" && { due: new Date(patch.due).toISOString() }),

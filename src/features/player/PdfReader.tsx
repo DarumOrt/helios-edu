@@ -31,7 +31,7 @@ export default function PdfReader({
 }: {
   courseId: string;
   activityId: string;
-  src?: string;
+  src: string;
   kind?: "pdf" | "presentation";
   standalone?: boolean;
   navigation?: ReactNode;
@@ -40,7 +40,7 @@ export default function PdfReader({
 }) {
   const tracking = useMediaTracking(courseId, activityId, kind, onViewed, onComplete);
   const slides = kind === "presentation";
-  const file = src?.startsWith("/api/files/") ? src + "?preview=1" : src;
+  const file = src.startsWith("/api/files/") ? src + "?preview=1" : src;
   const [totalPages, setTotal] = useState(0);
   const [page, setPage] = useState(0);
   const [rendered, setRendered] = useState<number | null>(null);
@@ -58,12 +58,14 @@ export default function PdfReader({
     const now = Date.now();
     const start = lastTick.current;
     lastTick.current = now;
+    // Тик активного времени не должен возвращать позицию назад после перехода в другой вкладке.
+    const changed = lastViewed.current !== page;
     tracking.record(
-      { totalPages, position: page },
+      changed ? { totalPages, position: page } : { totalPages },
       [page, page + 1],
       start !== null && now - start <= 2000 ? [start, now] : undefined,
     );
-    if (lastViewed.current !== page) {
+    if (changed) {
       tracking.event("page_viewed", page);
       lastViewed.current = page;
     }
@@ -115,9 +117,7 @@ export default function PdfReader({
       <div className="min-w-0 space-y-3">
         <Card className="overflow-hidden">
           <div ref={frame} className="min-w-0">
-            {!src ? (
-              <p className="p-4">Файл пока не добавлен.</p>
-            ) : !tracking.readyToView ? (
+            {!tracking.readyToView ? (
               <p className="p-4">Загрузка прогресса…</p>
             ) : (
               <Document
@@ -212,19 +212,17 @@ export default function PdfReader({
             </CardBody>
           )}
         </Card>
-        {src && tracking.error && (
+        {tracking.syncMessage && (
           <p role="status" className="text-sm text-muted-foreground">
-            Не удалось загрузить прогресс просмотра.
+            {tracking.syncMessage}
           </p>
         )}
-        {src && (
-          <MaterialActions
-            courseId={courseId}
-            activity={{ id: activityId, type: kind }}
-            src={src}
-            beforeOpen={tracking.saveNow}
-          />
-        )}
+        <MaterialActions
+          courseId={courseId}
+          activity={{ id: activityId, type: kind }}
+          src={src}
+          beforeOpen={tracking.saveNow}
+        />
       </div>
       <div className="min-w-0 space-y-4">
         {totalPages > 0 && (
@@ -240,9 +238,11 @@ export default function PdfReader({
               />
               <p className="text-sm">Активное время: {fmtDuration(tracking.stats.activeTimeSec)}</p>
               <p className="text-sm">
-                {tracking.stats.completed
+                {tracking.prior?.completed
                   ? "Материал изучен"
-                  : `Для зачёта откройте 80% ${slides ? "слайдов" : "страниц"}.`}
+                  : tracking.stats.completed
+                    ? "Ожидаем подтверждения зачёта"
+                    : `Для зачёта откройте 80% ${slides ? "слайдов" : "страниц"}.`}
               </p>
             </CardBody>
           </Card>

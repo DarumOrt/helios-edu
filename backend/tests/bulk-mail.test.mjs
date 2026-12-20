@@ -162,26 +162,27 @@ test("общие курсы, CSV, активация и SMTP с очередью
       }
       const after = await expect(await get(apiUrl, "/api/cohorts/co-1", admin.cookie));
       assert.deepEqual(after.courseIds, before.courseIds);
-      assert.equal(
-        (await send("PATCH", `/api/courses/${course.id}`, { cohortIds: groups.map((g) => g.id) }, tutor))
-          .status,
-        200,
-      );
-      await expect(
-        await send("PATCH", `/api/courses/${course.id}`, { cohortIds: groups.slice(0, 2).map((g) => g.id) }),
-      );
+      const root = `/api/courses/${course.id}`;
+      const ids = groups.map((g) => g.id);
+      const pair = ids.slice(0, 2);
+      await expect(await send("PATCH", root, { addCohortIds: ids }, tutor));
+      await expect(await send("PATCH", root, { cohortIds: pair, expectedCohortIds: ids }));
       const third = await login(apiUrl, createdUsers[2].user.email, createdUsers[2].temporaryPassword);
       assert.equal((await get(apiUrl, `/api/courses/${course.id}`, third.cookie)).status, 404);
-      await expect(await send("PATCH", `/api/courses/${course.id}`, { cohortIds: [] }));
-      const simultaneous = await Promise.all(
-        groups.slice(0, 2).map((g) => send("PATCH", `/api/courses/${course.id}`, { cohortIds: [g.id] })),
+      const replacements = await Promise.all(
+        pair.map((id) => send("PATCH", root, { cohortIds: [id], expectedCohortIds: pair })),
       );
-      for (const response of simultaneous) await expect(response);
-      const assigned = await expect(await get(apiUrl, "/api/cohorts", admin.cookie));
-      assert.equal(assigned.filter((g) => g.courseIds.includes(course.id)).length, 1);
-      await expect(
-        await send("PATCH", `/api/courses/${course.id}`, { cohortIds: groups.slice(0, 2).map((g) => g.id) }),
+      assert.deepEqual(replacements.map((r) => r.status).sort(), [200, 409]);
+      const remaining = await expect(await get(apiUrl, `${root}/enrollment`, admin.cookie));
+      assert.equal(remaining.cohortIds.length, 1);
+      await expect(await send("PATCH", root, { cohortIds: [], expectedCohortIds: remaining.cohortIds }));
+      await Promise.all(
+        pair.map(async (id, i) =>
+          expect(await send("PATCH", root, { addCohortIds: [id] }, i === 0 ? admin : tutor)),
+        ),
       );
+      const assigned = await expect(await get(apiUrl, `${root}/enrollment`, admin.cookie));
+      assert.deepEqual(assigned.cohortIds.sort(), [...pair].sort());
     });
     const csvEmail = `${unique}-csv@example.org`;
     const payload = {
@@ -488,6 +489,7 @@ test("общие курсы, CSV, активация и SMTP с очередью
           faculty: "ИНЭК",
           status: "published",
           cohortIds: [groups[2].id],
+          expectedCohortIds: [groups[0].id, groups[1].id],
         }),
       );
       const history = await expect(await get(apiUrl, "/api/mail/campaigns", admin.cookie));

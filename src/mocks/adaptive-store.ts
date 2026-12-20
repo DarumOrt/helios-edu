@@ -2,11 +2,14 @@ import "server-only";
 import { quizQuestions, users } from "@/mocks/data";
 import { findDemoCourse } from "@/mocks/course-store";
 import { listSubmissions } from "@/mocks/submissions-store";
+import { remainingAttempts } from "@/shared/lib/content-validation";
 import type {
   Activity,
   AdaptiveNext,
   AdaptiveProgress,
   AdaptiveQuestion,
+  AttemptItem,
+  AttemptStart,
   Course,
   ReasonCode,
   Skill,
@@ -39,7 +42,7 @@ export interface Mastery {
 }
 
 interface AttemptAnswer {
-  given: unknown;
+  given: number | string | boolean;
   isCorrect: boolean;
   hintsUsed: number;
 }
@@ -57,6 +60,30 @@ export interface Attempt {
   questions: { question: StoredQuestion; skillIds: string[] }[];
   hintCounts: Record<string, number>;
   answers: Record<string, AttemptAnswer>;
+}
+
+export const studentView = (q: StoredQuestion): AttemptItem => ({
+  id: q.id,
+  type: q.type,
+  text: q.text,
+  options: q.options,
+  skillId: q.skillId ?? null,
+  order: q.order,
+  hintsCount: q.hints.length,
+});
+
+export function attemptView(attempt: Attempt): AttemptStart {
+  return {
+    attemptId: attempt.id,
+    questions: attempt.questions.map(({ question: q }) => {
+      const view = studentView(q);
+      const count = attempt.hintCounts[q.id];
+      if (count) view.revealedHints = q.hints.slice(0, count);
+      const saved = attempt.answers[q.id];
+      if (saved) view.answer = { given: saved.given, isCorrect: saved.isCorrect, correct: q.correct };
+      return view;
+    }),
+  };
 }
 
 export interface Recommendation {
@@ -454,6 +481,16 @@ export function masteries(userId: string, skills: StoredSkill[]): Map<string, Ma
 
 export const saveMastery = (row: Mastery) => state.mastery.set(masteryKey(row.userId, row.skillId), row);
 
+const normalizeShortAnswer = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
+
+export function isCorrect(q: Pick<StoredQuestion, "type" | "correct">, given: unknown) {
+  if (q.type === "short")
+    return (
+      typeof given === "string" && normalizeShortAnswer(given) === normalizeShortAnswer(String(q.correct))
+    );
+  return given === q.correct;
+}
+
 /** BKT (как в Cognitive Tutor): ответ с подсказкой считается как ошибка */
 export function bkt(
   p: number,
@@ -593,6 +630,13 @@ export function next(course: Course, userId: string): AdaptiveNext {
   const rows = masteries(userId, skills);
   const list = materials(course);
   const done = completed(userId, course.id);
+  const mine = state.attempts.filter((a) => a.userId === userId && a.courseId === course.id);
+  const open = new Set(mine.filter((a) => !a.submittedAt).map((a) => a.activityId));
+  const byActivity = Map.groupBy(mine, (a) => a.activityId);
+  const exhausted = (a: Activity) =>
+    a.type === "quiz" &&
+    !open.has(a.id) &&
+    remainingAttempts(a.maxAttempts, byActivity.get(a.id)?.length ?? 0) === 0;
   const learning = skills
     .filter((s) => rows.get(s.id)!.status === "learning")
     .sort(
@@ -615,14 +659,19 @@ export function next(course: Course, userId: string): AdaptiveNext {
   let code: ReasonCode;
   let reason: string;
   const pin = state.pins.find((p) => p.userId === userId && p.courseId === course.id);
-  if (pin && list.some((a) => a.id === pin.activityId)) {
-    activityId = pin.activityId;
+  const pinned = pin && list.find((a) => a.id === pin.activityId);
+  if (pin && pinned) {
     code = "pinned_by_teacher";
-    reason = `Задание назначил преподаватель: ${pin.reason}`;
+    if (exhausted(pinned)) {
+      reason = `В назначенном тесте «${pinned.title}» закончились попытки. Обратитесь к преподавателю.`;
+    } else {
+      activityId = pin.activityId;
+      reason = `Задание назначил преподаватель: ${pin.reason}`;
+    }
   } else if (state.disabled.has(course.id)) {
-    activityId = list.find((a) => !done.has(a.id))?.id ?? null;
+    activityId = list.find((a) => !done.has(a.id) || open.has(a.id))?.id ?? null;
     code = "linear_order";
-    reason = "Следующий материал по порядку курса";
+    reason = activityId ? "Следующий материал по порядку курса" : "Все материалы курса пройдены";
   } else if (skills.length && skills.every((s) => rows.get(s.id)!.status === "mastered")) {
     code = "all_mastered";
     reason = "Все навыки курса освоены";
@@ -630,26 +679,24 @@ export function next(course: Course, userId: string): AdaptiveNext {
     const weakest = learning[0];
     skillId = weakest.id;
     const solved = new Set(
-      state.attempts
-        .filter((a) => a.userId === userId && a.courseId === course.id)
-        .flatMap((a) =>
-          Object.entries(a.answers)
-            .filter(([, x]) => x.isCorrect)
-            .map(([qid]) => `${a.activityId}/${qid}`),
-        ),
+      mine.flatMap((a) =>
+        Object.entries(a.answers)
+          .filter(([, x]) => x.isCorrect)
+          .map(([qid]) => `${a.activityId}/${qid}`),
+      ),
     );
     const relevant = state.questions.filter(
       (q) => q.courseId === course.id && questionSkills(course, q).includes(weakest.id),
     );
     const candidate = list
-      .filter((a) => a.type === "quiz")
+      .filter((a) => a.type === "quiz" && !exhausted(a))
       .map((a, position) => ({
         activity: a,
         position,
         count: relevant.filter((q) => q.activityId === a.id).length,
         correct: relevant.filter((q) => q.activityId === a.id && solved.has(`${a.id}/${q.id}`)).length,
       }))
-      .filter((c) => c.count > 0 && c.correct < c.count)
+      .filter((c) => c.count > 0 && (c.correct < c.count || open.has(c.activity.id)))
       .sort((a, b) => b.count - a.count || a.correct - b.correct || a.position - b.position)[0];
     if (candidate) {
       activityId = candidate.activity.id;
@@ -677,7 +724,7 @@ export function next(course: Course, userId: string): AdaptiveNext {
       code = "review_material";
       reason = activityId
         ? `Повторите материал по навыку «${weakest.title}»`
-        : `Для навыка «${weakest.title}» нет доступного материала для повторения`;
+        : `Для навыка «${weakest.title}» нет доступных заданий. Обратитесь к преподавателю.`;
     }
   } else {
     code = "review_material";

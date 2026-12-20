@@ -1,13 +1,24 @@
 // Типы TypeScript из описания C# API (OpenAPI). Запуск: npm run api:types (нужен запущенный API).
 //   API_URL=http://127.0.0.1:8080 — откуда брать описание (по умолчанию локальный Docker);
 //   --from-file — не ходить в API, пересобрать типы из сохранённого docs/api/openapi.json.
+//   --check — только сравнить с файлами рабочей копии, не перезаписывая их.
 // Результат: docs/api/openapi.json и src/shared/types/api.gen.ts. Их коммитят вместе с изменением C#;
 // CI сравнивает с тем, что отдаёт свежий API, а src/shared/types/contract.ts сверяет с типами интерфейса.
-import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
+import { format, resolveConfig } from "prettier";
 
 const SPEC = "docs/api/openapi.json";
 const OUT = "src/shared/types/api.gen.ts";
+const check = process.argv.includes("--check");
+
+async function output(path, content) {
+  const formatted = await format(content, { ...(await resolveConfig(path)), filepath: path });
+  if (!check) writeFileSync(path, formatted);
+  else if (readFileSync(path, "utf8") !== formatted) {
+    console.error(`Расхождение в ${path}. Сверьте изменения API и выполните npm run api:types.`);
+    process.exitCode = 1;
+  }
+}
 
 let spec;
 if (process.argv.includes("--from-file")) spec = JSON.parse(readFileSync(SPEC, "utf8"));
@@ -18,7 +29,7 @@ else {
   spec = await response.json();
   // адрес сервера зависит от того, где запущен API, — в сохранённое описание не попадает
   delete spec.servers;
-  writeFileSync(SPEC, JSON.stringify(spec, null, 2) + "\n");
+  await output(SPEC, JSON.stringify(spec, null, 2));
 }
 
 /** JSON Schema → тип TypeScript. Числа .NET описывает как ["integer", "string"] — это число. */
@@ -60,11 +71,8 @@ function objectType(schema) {
 
 const schemas = Object.entries(spec.components?.schemas ?? {}).sort(([a], [b]) => a.localeCompare(b));
 const body = schemas.map(([name, schema]) => `export type ${name} = ${toType(schema)};`).join("\n\n");
-writeFileSync(
+await output(
   OUT,
   `// Сгенерировано scripts/api-types.mjs из ${SPEC} — не править руками.\n// C# не пишет null в ответы (JsonIgnoreCondition.WhenWritingNull): поле «| null» на деле просто отсутствует.\n\n${body}\n`,
 );
-execFileSync(process.execPath, ["node_modules/prettier/bin/prettier.cjs", "--write", SPEC, OUT], {
-  stdio: "ignore",
-});
 process.stdout.write(`Схем: ${schemas.length} → ${OUT}\n`);

@@ -200,13 +200,15 @@ export function QuestionsDialog({
               )}
 
               {q.type === "short" && (
-                <Input
-                  className="mt-3"
-                  aria-label={`Правильный ответ на вопрос ${i + 1}`}
-                  placeholder="Правильный ответ — засчитывается, если ответ студента его содержит"
-                  value={typeof q.correct === "string" ? q.correct : ""}
-                  onChange={(e) => update(i, { correct: e.target.value })}
-                />
+                <label className="mt-3 grid gap-1 text-xs text-muted-foreground">
+                  Правильный ответ
+                  <Input
+                    aria-label={`Правильный ответ на вопрос ${i + 1}`}
+                    value={typeof q.correct === "string" ? q.correct : ""}
+                    onChange={(e) => update(i, { correct: e.target.value })}
+                  />
+                  Ответ должен совпасть целиком. Регистр и лишние пробелы не учитываются.
+                </label>
               )}
 
               <div className="mt-3 grid gap-3 border-t border-border/60 pt-3">

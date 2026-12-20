@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { mediaProgress } from "./media";
+import { canTrackMaterial, mediaProgress } from "./media";
 import type { ProgressSnapshot } from "./types";
+
+it("считает просмотр только у доступных в плеере документов и слайдов", () => {
+  expect(canTrackMaterial({ type: "pdf", src: "  " })).toBe(false);
+  expect(canTrackMaterial({ type: "presentation" })).toBe(false);
+  expect(
+    canTrackMaterial({ type: "presentation", src: "https://example.org/deck.pptx?file=lesson.pdf" }),
+  ).toBe(false);
+  expect(canTrackMaterial({ type: "presentation", src: "/api/files/file-123" })).toBe(true);
+  expect(canTrackMaterial({ type: "presentation", src: "https://example.org/DECK.PDF?t=1" })).toBe(true);
+  expect(canTrackMaterial({ type: "quiz" })).toBe(true);
+});
 
 const pdf: ProgressSnapshot = {
   sessionId: "tab1",
@@ -21,6 +32,27 @@ const merge = (prior: ProgressSnapshot | null, next: ProgressSnapshot) => ({
 });
 
 describe("просмотр PDF и видео в нескольких вкладках", () => {
+  it.each([
+    ["pdf", { totalPages: 49 }, 39, 40, 80],
+    ["video", { durationSec: 100 }, 89500, 90000, 90],
+  ] as const)(
+    "сравнивает точную долю просмотра %s до округления",
+    (activityType, fields, end, enough, coverage) => {
+      const sample = (length: number) => ({
+        ...pdf,
+        activityType,
+        ...fields,
+        media: { ...pdf.media!, watched: [[0, length]] },
+      });
+      const below = merge(null, sample(end));
+      expect(below).toMatchObject({ coverage, completed: false });
+      expect(merge(below, sample(end)).completed).toBe(false);
+      expect(merge({ ...below, media: undefined }, sample(end)).completed).toBe(false);
+      expect(merge(below, sample(enough)).completed).toBe(true);
+      expect(merge({ ...below, media: undefined, completed: true }, sample(end)).completed).toBe(true);
+    },
+  );
+
   it("объединяет страницы и время, повтор и запоздалый снимок сохраняют последнее место", () => {
     const tab2 = {
       ...pdf,
