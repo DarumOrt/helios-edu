@@ -195,12 +195,14 @@ progress       = round(100 · (0.7·skillsShare + 0.3·materialsShare))
 | Метод и путь | Тело | Ответ |
 | --- | --- | --- |
 | `POST /api/courses/{id}/quizzes/{activityId}/attempts` | — | `201 { attemptId, questions }` (вопросы как для ученика). Есть незавершённая попытка этого теста — вернуть её, `200`. Завершено `maxAttempts` попыток — `409 { error: "Попытки закончились" }` |
-| `GET /api/courses/{id}/quizzes/{activityId}/attempts` | — | `200 AttemptsSummary { maxAttempts?, used, open, bestPercent? }` — свои попытки (только ученик), попытку не начинает |
+| `GET /api/courses/{id}/quizzes/{activityId}/attempts` | — | `200 AttemptsSummary { maxAttempts?, used, open, current?, bestPercent? }` — только свои попытки, чтение не начинает новую |
 | `POST /api/attempts/{attemptId}/answers` | `{ questionId, given }` | `200 { isCorrect, correct, skills: [{ skillId, before, after, status }] }`. Повторный ответ → `409`; попытка завершена → `409` |
 | `POST /api/attempts/{attemptId}/hint` | `{ questionId }` | `200 { level, text, hintsLeft }`; подсказок больше нет → `409 { error: "Подсказок больше нет" }` |
 | `POST /api/attempts/{attemptId}/submit` | — | `200 { score, max, percent }`; вопросы без ответа считаются неверными, но BKT по ним **не** пересчитывается |
 
-Повторный запуск открытой попытки возвращает её идентификатор и вопросы без истории отправленных ответов. Ответы хранятся отдельно и участвуют в итоговой оценке.
+При `open: true` поле `current` и повторный POST возвращают один и тот же `AttemptStart` со снимком вопросов на момент старта. У вопроса есть `hintsCount`. В `revealedHints` попадают только уже открытые подсказки. Только проверенный вопрос содержит `answer { given, isCorrect, correct }`. Чтение сохраняет исходный ввод, включая `0` и `false`, и не вызывает пересчёт BKT. После завершения `current` отсутствует.
+
+Страница загружает сводку через GET при открытии и возврате во вкладку. Только кнопка старта вызывает POST. При конфликте ответов клиент заново запрашивает сводку. Неотправленные черновики и изменение вероятности освоения за конкретный ответ живут в текущей вкладке.
 
 У `short` [сервер](../../backend/HeliosEdu.Api/Adaptive/AdaptiveQuizEndpoints.cs) и [демо](../../src/mocks/adaptive-store.ts) сравнивают строки целиком. Регистр и пробелы по краям игнорируются, несколько пробельных символов между словами считаются одним пробелом. Числа тоже сравниваются как текст. При эталоне «2» ответы «12» и «2.0» неверны. Сохранённые результаты не пересчитываются.
 

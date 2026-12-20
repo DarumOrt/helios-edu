@@ -16,8 +16,27 @@ public static partial class AdaptiveEndpoints
             ? Invalid(new() { ["activityId"] = "Это не тест" }) : null;
     }
 
-    private static object StudentQuestion(QuizQuestion question) => new { question.Id, question.Type, question.Text,
-        question.Options, question.SkillId, question.Order, hintsCount = question.Hints.GetArrayLength() };
+    private static AttemptItem StudentQuestion(QuizQuestion question) => new(question.Id, question.Type, question.Text,
+        AdaptiveJson.Read<string[]>(question.Options), question.SkillId, question.Order, question.Hints.GetArrayLength());
+
+    // Только снимок открытой попытки её владельца. Эталон уже показывался при проверке ответа.
+    private static async Task<AttemptStart> Resume(QuizAttempt attempt, LearningDbContext db, CancellationToken token)
+    {
+        var answers = await db.AttemptAnswers.AsNoTracking().Where(item => item.AttemptId == attempt.Id)
+            .ToDictionaryAsync(item => item.QuestionId, token);
+        var counts = AdaptiveJson.Read<Dictionary<string, int>>(attempt.HintCounts);
+        var questions = AdaptiveJson.Read<AttemptQuestion[]>(attempt.Questions).Select(snapshot =>
+        {
+            var q = snapshot.Question;
+            var count = counts.GetValueOrDefault(q.Id);
+            return StudentQuestion(q) with
+            {
+                RevealedHints = count > 0 ? q.Hints.EnumerateArray().Take(count).Select(h => h.GetString()!).ToArray() : null,
+                Answer = answers.TryGetValue(q.Id, out var answer) ? new SavedAnswer(answer.Given, answer.IsCorrect, q.Correct) : null
+            };
+        }).ToArray();
+        return new AttemptStart(attempt.Id, questions);
+    }
 
     private static async Task<IResult> GetQuestions(string activityId, HttpContext http, LearningDbContext db)
     {
@@ -100,13 +119,15 @@ public static partial class AdaptiveEndpoints
     {
         if (QuizError(http, activityId) is { } error) return error;
         var course = Current(http); var userId = Actor(http).Id;
-        var mine = await db.QuizAttempts.AsNoTracking().Where(item => item.CourseId == course.Id &&
-            item.ActivityId == activityId && item.UserId == userId).ToListAsync(http.RequestAborted);
-        var done = mine.Where(item => item.SubmittedAt != null && item.Max > 0).ToList();
+        var mine = db.QuizAttempts.AsNoTracking().Where(item => item.CourseId == course.Id &&
+            item.ActivityId == activityId && item.UserId == userId);
+        var done = await mine.Where(item => item.SubmittedAt != null && item.Max > 0)
+            .Select(item => new { item.Score, item.Max }).ToListAsync(http.RequestAborted);
+        var open = await mine.SingleOrDefaultAsync(item => item.SubmittedAt == null, http.RequestAborted);
         int? best = done.Count == 0 ? null : done.Max(item =>
             (int)Math.Round(100d * (item.Score ?? 0) / item.Max, MidpointRounding.AwayFromZero));
-        return Results.Ok(new AttemptsSummary(Quiz(course, activityId).MaxAttempts, done.Count,
-            mine.Any(item => item.SubmittedAt == null), best));
+        return Results.Ok(new AttemptsSummary(Quiz(course, activityId).MaxAttempts, done.Count, open is not null, best,
+            open is null ? null : await Resume(open, db, http.RequestAborted)));
     }
 
     private static Courses.Activity Quiz(Courses.Course course, string activityId) =>
@@ -117,7 +138,7 @@ public static partial class AdaptiveEndpoints
         if (QuizError(http, activityId) is { } error) return error;
         var course = Current(http); var userId = Actor(http).Id; var token = http.RequestAborted;
         var existing = await db.QuizAttempts.SingleOrDefaultAsync(item => item.CourseId == course.Id && item.ActivityId == activityId && item.UserId == userId && item.SubmittedAt == null, token);
-        if (existing is not null) return Results.Ok(new { attemptId = existing.Id, questions = AdaptiveJson.Read<AttemptQuestion[]>(existing.Questions).Select(item => StudentQuestion(item.Question)) });
+        if (existing is not null) return Results.Ok(await Resume(existing, db, token));
         if (Quiz(course, activityId).MaxAttempts is { } limit && await db.QuizAttempts.CountAsync(item => item.CourseId == course.Id &&
                 item.ActivityId == activityId && item.UserId == userId && item.SubmittedAt != null, token) >= limit)
             return Fail(409, "Попытки закончились");
@@ -130,7 +151,7 @@ public static partial class AdaptiveEndpoints
             Questions = AdaptiveJson.Pack(questions.Select(question => new AttemptQuestion(question, AdaptiveEngine.QuestionSkills(question, course, skills, links))).ToArray()) };
         db.QuizAttempts.Add(attempt);
         engine.Event(userId, userId, course.Id, "attempt.started", new { attemptId = attempt.Id, max = attempt.Max }, activityId);
-        return Results.Json(new { attemptId = attempt.Id, questions = questions.Select(StudentQuestion) }, statusCode: 201);
+        return Results.Json(new AttemptStart(attempt.Id, questions.Select(StudentQuestion).ToArray()), statusCode: 201);
     }
 
     private static async Task<QuizAttempt> Attempt(string attemptId, HttpContext http, LearningDbContext db) =>
@@ -173,7 +194,7 @@ public static partial class AdaptiveEndpoints
             ids = AdaptiveEngine.QuestionSkills(question, Current(http), allSkills, links);
         }
         var changes = await engine.Learn(attempt.UserId, attempt.CourseId, question, ids, correct, hints, token);
-        return Results.Ok(new { isCorrect = correct, question.Correct, skills = changes });
+        return Results.Ok(new AnswerResult(correct, question.Correct, changes));
     }
 
     private static async Task<IResult> Hint(string attemptId, HttpContext http, LearningDbContext db, AdaptiveEngine engine)
@@ -191,7 +212,7 @@ public static partial class AdaptiveEndpoints
         counts[question.Id] = previous + 1;
         attempt.HintCounts = AdaptiveJson.Pack(counts);
         engine.Event(attempt.UserId, attempt.UserId, attempt.CourseId, "hint.requested", new { attemptId, questionId = question.Id, level = previous + 1 }, attempt.ActivityId);
-        return Results.Ok(new { level = previous + 1, text = question.Hints[previous].GetString(), hintsLeft = question.Hints.GetArrayLength() - previous - 1 });
+        return Results.Ok(new HintResult(previous + 1, question.Hints[previous].GetString()!, question.Hints.GetArrayLength() - previous - 1));
     }
 
     private static async Task<IResult> Submit(string attemptId, HttpContext http, LearningDbContext db, AdaptiveEngine engine)
@@ -203,6 +224,8 @@ public static partial class AdaptiveEndpoints
             attempt.SubmittedAt = DateTimeOffset.UtcNow;
             engine.Event(attempt.UserId, attempt.UserId, attempt.CourseId, "attempt.submitted", new { attemptId, score = attempt.Score, max = attempt.Max }, attempt.ActivityId);
         }
-        return Results.Ok(new { score = attempt.Score, max = attempt.Max, percent = attempt.Max == 0 ? 0 : (int)Math.Round(100d * attempt.Score!.Value / attempt.Max, MidpointRounding.AwayFromZero) });
+        var score = attempt.Score!.Value;
+        return Results.Ok(new AttemptResult(score, attempt.Max, attempt.Max == 0 ? 0 :
+            (int)Math.Round(100d * score / attempt.Max, MidpointRounding.AwayFromZero)));
     }
 }

@@ -20,6 +20,17 @@ export type Activity = {
   pages?: number | null;
 };
 
+export type AdaptiveNext = {
+  recommendation: RecommendationInfo;
+  personal: PersonalMaterials[];
+};
+
+export type AdaptiveProgress = {
+  progress: number;
+  skills: SkillProgress[];
+  materials: MaterialProgress;
+};
+
 export type AnnouncementInfo = {
   id: string;
   courseId: string;
@@ -30,11 +41,41 @@ export type AnnouncementInfo = {
   canDelete: boolean;
 };
 
+export type AnswerResult = {
+  isCorrect: boolean;
+  correct: number | boolean | string;
+  skills: SkillChange[];
+};
+
+export type AttemptItem = {
+  id: string;
+  type: string;
+  text: string;
+  options: string[];
+  skillId: string | null;
+  order: number;
+  hintsCount: number;
+  revealedHints?: string[] | null;
+  answer?: SavedAnswer | null;
+};
+
+export type AttemptResult = {
+  score: number;
+  max: number;
+  percent: number;
+};
+
 export type AttemptsSummary = {
   maxAttempts: number | null;
   used: number;
   open: boolean;
   bestPercent: number | null;
+  current?: AttemptStart | null;
+};
+
+export type AttemptStart = {
+  attemptId: string;
+  questions: AttemptItem[];
 };
 
 export type Audience = {
@@ -308,6 +349,12 @@ export type GradeRow = {
   total: number;
 };
 
+export type HintResult = {
+  level: number;
+  text: string;
+  hintsLeft: number;
+};
+
 export type ImportInput = {
   requestId: string;
   csv: string;
@@ -420,6 +467,11 @@ export type MailSettingsInput = {
   coursePublished: boolean;
 };
 
+export type MaterialProgress = {
+  done: number;
+  total: number;
+};
+
 export type MediaRanges = {
   watched: number[][];
   active: number[][];
@@ -458,6 +510,11 @@ export type PasswordResetResult = {
   temporaryPassword: string;
 };
 
+export type PersonalMaterials = {
+  skillId: string;
+  activityIds: string[];
+};
+
 export type ProgressInfo = {
   sessionId: string;
   userId: string;
@@ -489,6 +546,14 @@ export type RecipientInfo = {
   error: string | null;
 };
 
+export type RecommendationInfo = {
+  id: string;
+  activityId: string | null;
+  skillId: string | null;
+  reasonCode: string;
+  reasonText: string;
+};
+
 export type RegisterRequest = {
   name: string | null;
   email: string | null;
@@ -497,6 +562,12 @@ export type RegisterRequest = {
 
 export type RegistrationResult = {
   status: string;
+};
+
+export type SavedAnswer = {
+  given: number | boolean | string;
+  isCorrect: boolean;
+  correct: number | boolean | string;
 };
 
 export type ScheduleCourse = {
@@ -539,6 +610,13 @@ export type SettingsInfo = {
   announcementsEnabled: boolean;
 };
 
+export type SkillChange = {
+  skillId: string;
+  before: number;
+  after: number;
+  status: string;
+};
+
 export type SkillInfo = {
   id: string;
   courseId: string;
@@ -554,6 +632,14 @@ export type SkillInfo = {
   pGuess: number;
   prerequisiteIds: string[];
   activityIds: string[];
+};
+
+export type SkillProgress = {
+  id: string;
+  title: string;
+  code: string | null;
+  pKnown: number;
+  status: string;
 };
 
 export type StoredFileInfo = {

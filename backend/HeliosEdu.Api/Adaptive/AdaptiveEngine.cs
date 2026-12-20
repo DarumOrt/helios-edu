@@ -103,7 +103,7 @@ public sealed class AdaptiveEngine(LearningDbContext db)
         return Math.Round(Math.Clamp(posterior + (1 - posterior) * skill.PLearn, 0, 1), 4, MidpointRounding.AwayFromZero);
     }
 
-    public async Task<object[]> Learn(string userId, string courseId, QuizQuestion question, string[] skillIds,
+    public async Task<SkillChange[]> Learn(string userId, string courseId, QuizQuestion question, string[] skillIds,
         bool correct, int hints, CancellationToken token)
     {
         var skills = await db.Skills.Where(skill => skill.CourseId == courseId).ToListAsync(token);
@@ -131,8 +131,8 @@ public sealed class AdaptiveEngine(LearningDbContext db)
         }
         var ids = skills.Select(skill => skill.Id).ToArray();
         RefreshStatuses(rows, await db.SkillPrerequisites.Where(item => ids.Contains(item.SkillId)).ToListAsync(token));
-        return changes.Select(change => (object)new { skillId = change.Skill.Id, before = change.Before,
-            after = rows[change.Skill.Id].PKnown, status = rows[change.Skill.Id].Status }).ToArray();
+        return changes.Select(change => new SkillChange(change.Skill.Id, change.Before,
+            rows[change.Skill.Id].PKnown, rows[change.Skill.Id].Status)).ToArray();
     }
 
     public async Task<HashSet<string>> Completed(string userId, string courseId, CancellationToken token)
@@ -150,7 +150,7 @@ public sealed class AdaptiveEngine(LearningDbContext db)
         return completed.ToHashSet();
     }
 
-    public async Task<object> Progress(Course course, string userId, CancellationToken token)
+    public async Task<AdaptiveProgress> Progress(Course course, string userId, CancellationToken token)
     {
         var skills = await EnsureSkills(course, token);
         var rows = await Masteries(userId, skills, token);
@@ -160,8 +160,8 @@ public sealed class AdaptiveEngine(LearningDbContext db)
         var materialShare = materials.Length == 0 ? 0 : (double)done / materials.Length;
         var skillShare = skills.Count == 0 ? 0 : (double)rows.Values.Count(row => row.Status == "mastered") / skills.Count;
         var progress = (int)Math.Round(100 * (materials.Any(item => item.Type == "quiz") ? .7 * skillShare + .3 * materialShare : materialShare), MidpointRounding.AwayFromZero);
-        return new { progress, skills = skills.Select(skill => new { skill.Id, skill.Title, skill.Code,
-            pKnown = rows[skill.Id].PKnown, status = rows[skill.Id].Status }), materials = new { done, total = materials.Length } };
+        return new AdaptiveProgress(progress, skills.Select(skill => new SkillProgress(skill.Id, skill.Title, skill.Code,
+            rows[skill.Id].PKnown, rows[skill.Id].Status)).ToArray(), new MaterialProgress(done, materials.Length));
     }
 
     public async Task Override(string userId, string actorId, string courseId, string action, string reason, CancellationToken token,
@@ -172,7 +172,7 @@ public sealed class AdaptiveEngine(LearningDbContext db)
         Event(userId, actorId, courseId, "teacher.override", new { action, reason }, activityId, skillId);
     }
 
-    public async Task<object> Next(Course course, string userId, CancellationToken token)
+    public async Task<AdaptiveNext> Next(Course course, string userId, CancellationToken token)
     {
         var skills = await EnsureSkills(course, token);
         var rows = await Masteries(userId, skills, token);
@@ -181,9 +181,9 @@ public sealed class AdaptiveEngine(LearningDbContext db)
         var completed = await Completed(userId, course.Id, token);
         var learning = skills.Where(skill => rows[skill.Id].Status == "learning").OrderBy(skill => rows[skill.Id].PKnown)
             .ThenBy(skill => skill.Order).ThenBy(skill => skill.Id).ToArray();
-        var personal = learning.Where(skill => rows[skill.Id].PKnown < .6).Select(skill => new { skillId = skill.Id,
-            activityIds = materials.Where(material => material.Type is "video" or "pdf" or "presentation" && !completed.Contains(material.Id) &&
-                MaterialSkills(course, material.Id, skills, links).Contains(skill.Id)).Select(material => material.Id).ToArray() }).ToArray();
+        var personal = learning.Where(skill => rows[skill.Id].PKnown < .6).Select(skill => new PersonalMaterials(skill.Id,
+            materials.Where(material => material.Type is "video" or "pdf" or "presentation" && !completed.Contains(material.Id) &&
+                MaterialSkills(course, material.Id, skills, links).Contains(skill.Id)).Select(material => material.Id).ToArray())).ToArray();
         string? activityId = null, skillId = null;
         string code, reason;
         var pin = await db.StudentPins.SingleOrDefaultAsync(item => item.UserId == userId && item.CourseId == course.Id, token);
@@ -232,6 +232,6 @@ public sealed class AdaptiveEngine(LearningDbContext db)
         // та же рекомендация, но объяснение — по текущему освоению (иначе «освоен на 81%» при 95% в карточке навыка)
         else { last.ReasonCode = code; last.ReasonText = reason; last.SkillId = skillId; }
         await db.SaveChangesAsync(token);
-        return new { recommendation = new { last.Id, last.ActivityId, last.SkillId, last.ReasonCode, last.ReasonText }, personal };
+        return new AdaptiveNext(new RecommendationInfo(last.Id, last.ActivityId, last.SkillId, last.ReasonCode, last.ReasonText), personal);
     }
 }

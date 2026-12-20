@@ -45,8 +45,22 @@ public sealed class QuizQuestion
     public int Order { get; set; }
 }
 
-/// <summary>Попытки ученика по тесту: лимит (null — без ограничения), завершено, есть ли начатая, лучший процент.</summary>
-public sealed record AttemptsSummary(int? MaxAttempts, int Used, bool Open, int? BestPercent);
+public sealed record AttemptsSummary(int? MaxAttempts, int Used, bool Open, int? BestPercent, AttemptStart? Current = null);
+
+public sealed record AttemptStart(string AttemptId, AttemptItem[] Questions);
+public sealed record AttemptItem(string Id, string Type, string Text, string[] Options, string? SkillId,
+    int Order, int HintsCount, string[]? RevealedHints = null, SavedAnswer? Answer = null);
+public sealed record SavedAnswer(JsonElement Given, bool IsCorrect, JsonElement Correct);
+public sealed record AnswerResult(bool IsCorrect, JsonElement Correct, SkillChange[] Skills);
+public sealed record SkillChange(string SkillId, double Before, double After, string Status);
+public sealed record HintResult(int Level, string Text, int HintsLeft);
+public sealed record AttemptResult(int Score, int Max, int Percent);
+public sealed record AdaptiveProgress(int Progress, SkillProgress[] Skills, MaterialProgress Materials);
+public sealed record SkillProgress(string Id, string Title, string? Code, double PKnown, string Status);
+public sealed record MaterialProgress(int Done, int Total);
+public sealed record AdaptiveNext(RecommendationInfo Recommendation, PersonalMaterials[] Personal);
+public sealed record RecommendationInfo(string Id, string? ActivityId, string? SkillId, string ReasonCode, string ReasonText);
+public sealed record PersonalMaterials(string SkillId, string[] ActivityIds);
 
 public sealed class QuizAttempt
 {

@@ -28,7 +28,8 @@ public static partial class AdaptiveEndpoints
         course.MapPut("/activities/{activityId}/skills", LinkSkills).WithMetadata(new AdaptiveTeacherOnly());
         course.MapGet("/quizzes/{activityId}/questions", GetQuestions);
         course.MapPut("/quizzes/{activityId}/questions", PutQuestions).WithMetadata(new AdaptiveTeacherOnly());
-        course.MapPost("/quizzes/{activityId}/attempts", StartAttempt).WithMetadata(new AdaptiveStudentOnly());
+        course.MapPost("/quizzes/{activityId}/attempts", StartAttempt).WithMetadata(new AdaptiveStudentOnly())
+            .Produces<AttemptStart>().Produces<AttemptStart>(201);
         course.MapGet("/quizzes/{activityId}/attempts", Attempts).WithMetadata(new AdaptiveStudentOnly()).Produces<AttemptsSummary>();
         course.MapGet("/adaptive", Dashboard).WithMetadata(new AdaptiveTeacherOnly());
         course.MapPatch("/adaptive", ToggleAdaptive).WithMetadata(new AdaptiveTeacherOnly());
@@ -36,12 +37,14 @@ public static partial class AdaptiveEndpoints
         course.MapPut("/adaptive/students/{userId}/pin", Pin).WithMetadata(new AdaptiveTeacherOnly());
         course.MapGet("/events", Events);
         var attempts = app.MapGroup("/api/attempts/{attemptId}").RequireAuthorization().AddEndpointFilter<AdaptiveScopeFilter>().WithMetadata(new AdaptiveStudentOnly());
-        attempts.MapPost("/answers", Answer);
-        attempts.MapPost("/hint", Hint);
-        attempts.MapPost("/submit", Submit);
+        attempts.MapPost("/answers", Answer).Produces<AnswerResult>();
+        attempts.MapPost("/hint", Hint).Produces<HintResult>();
+        attempts.MapPost("/submit", Submit).Produces<AttemptResult>();
         var me = app.MapGroup("/api/me").RequireAuthorization().AddEndpointFilter<AdaptiveScopeFilter>().WithMetadata(new AdaptiveStudentOnly());
-        me.MapGet("/courses/{id}/progress", async (HttpContext http, AdaptiveEngine engine) => Results.Ok(await engine.Progress(Current(http), Actor(http).Id, http.RequestAborted)));
-        me.MapGet("/courses/{id}/next", async (HttpContext http, AdaptiveEngine engine) => Results.Json(await engine.Next(Current(http), Actor(http).Id, http.RequestAborted), AdaptiveJson.Options));
+        me.MapGet("/courses/{id}/progress", async (HttpContext http, AdaptiveEngine engine) => Results.Ok(await engine.Progress(Current(http), Actor(http).Id, http.RequestAborted)))
+            .Produces<AdaptiveProgress>();
+        me.MapGet("/courses/{id}/next", async (HttpContext http, AdaptiveEngine engine) => Results.Json(await engine.Next(Current(http), Actor(http).Id, http.RequestAborted), AdaptiveJson.Options))
+            .Produces<AdaptiveNext>();
         me.MapPost("/recommendations/{recommendationId}", ReactRecommendation);
         me.MapPost("/courses/{id}/events", RecordEvent);
     }

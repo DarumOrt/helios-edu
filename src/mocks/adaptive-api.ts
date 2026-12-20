@@ -8,6 +8,7 @@ import { backendForward } from "@/shared/lib/backend";
 import { fail, readJson } from "@/mocks/management-guards";
 import {
   adaptiveState as state,
+  attemptView,
   courseById,
   ensureSkills,
   event,
@@ -22,6 +23,7 @@ import {
   questionSkills,
   saveMastery,
   skillInfos,
+  studentView,
   type Attempt,
   type StoredQuestion,
   type StoredSkill,
@@ -68,15 +70,6 @@ function studentsOf(course: Course): User[] {
     .sort((a, b) => a.name.localeCompare(b.name, "ru"));
 }
 
-const studentView = (q: StoredQuestion): AdaptiveQuestion => ({
-  id: q.id,
-  type: q.type,
-  text: q.text,
-  options: q.options,
-  skillId: q.skillId ?? null,
-  order: q.order,
-  hintsCount: q.hints.length,
-});
 const teacherView = ({ courseId: _c, activityId: _a, ...q }: StoredQuestion): AdaptiveQuestion => q;
 
 function quizActivity(course: Course, activityId: string): NextResponse | null {
@@ -132,7 +125,6 @@ export async function demoAdaptive(req: Request, url: URL): Promise<Response> {
     const s = await scope(attempt.courseId, "student", true);
     if (s instanceof NextResponse) return s;
     if (m[2] === "submit") return submit(attempt);
-    if (attempt.submittedAt) return fail(409, "Попытка уже завершена");
     return m[2] === "answers" ? answer(req, attempt, s) : hint(req, attempt);
   }
 
@@ -175,7 +167,7 @@ export async function demoAdaptive(req: Request, url: URL): Promise<Response> {
     const list = state.questions
       .filter((q) => q.courseId === courseId && q.activityId === activityId)
       .sort((a, b) => a.order - b.order);
-    if (method === "GET") return ok(list.map(s.teacher ? teacherView : studentView));
+    if (method === "GET") return ok(list.map<AdaptiveQuestion>(s.teacher ? teacherView : studentView));
     if (method === "PUT") return putQuestions(req, s, activityId);
   }
   if (rest === "adaptive") {
@@ -245,10 +237,12 @@ const maxAttemptsOf = (s: Scope, activityId: string) =>
 function attemptsSummary(s: Scope, activityId: string) {
   const mine = myAttempts(s, activityId);
   const done = mine.filter((a) => a.submittedAt && a.max > 0);
+  const open = mine.find((a) => !a.submittedAt);
   const summary: AttemptsSummary = {
     maxAttempts: maxAttemptsOf(s, activityId),
     used: done.length,
-    open: mine.some((a) => !a.submittedAt),
+    open: Boolean(open),
+    current: open && attemptView(open),
     bestPercent: done.length
       ? Math.max(...done.map((a) => Math.round((100 * (a.score ?? 0)) / a.max)))
       : undefined,
@@ -259,7 +253,7 @@ function attemptsSummary(s: Scope, activityId: string) {
 function startAttempt(s: Scope, activityId: string) {
   const mine = myAttempts(s, activityId);
   const open = mine.find((a) => !a.submittedAt);
-  if (open) return ok({ attemptId: open.id, questions: open.questions.map((x) => studentView(x.question)) });
+  if (open) return ok(attemptView(open));
   const limit = maxAttemptsOf(s, activityId);
   if (limit != null && mine.filter((a) => a.submittedAt).length >= limit)
     return fail(409, "Попытки закончились");
@@ -290,24 +284,25 @@ function startAttempt(s: Scope, activityId: string) {
     payload: { attemptId: attempt.id, max: attempt.max },
     activityId,
   });
-  return ok({ attemptId: attempt.id, questions: questions.map(studentView) }, 201);
+  return ok(attemptView(attempt), 201);
+}
+
+function validAnswer(q: StoredQuestion, given: unknown): given is StoredQuestion["correct"] {
+  if (q.type === "mcq")
+    return typeof given === "number" && Number.isInteger(given) && given >= 0 && given < q.options.length;
+  return q.type === "boolean" ? typeof given === "boolean" : typeof given === "string";
 }
 
 async function answer(req: Request, attempt: Attempt, s: Scope) {
   const body = await readJson(req);
+  if (attempt.submittedAt) return fail(409, "Попытка уже завершена");
   if (!body || !("given" in body)) return fail(400, "Некорректный запрос");
   const snapshot = attempt.questions.find((x) => x.question.id === text(body.questionId));
   if (!snapshot) return fail(404, "Вопрос не найден");
   const q = snapshot.question;
   if (attempt.answers[q.id]) return fail(409, "Ответ на этот вопрос уже сохранён");
   const given = body.given;
-  const valid =
-    q.type === "mcq"
-      ? Number.isInteger(given) && (given as number) >= 0 && (given as number) < q.options.length
-      : q.type === "boolean"
-        ? typeof given === "boolean"
-        : typeof given === "string";
-  if (!valid) return invalid({ given: "Ответ не соответствует типу вопроса" });
+  if (!validAnswer(q, given)) return invalid({ given: "Ответ не соответствует типу вопроса" });
   const correct = isCorrect(q, given);
   const hints = attempt.hintCounts[q.id] ?? 0;
   attempt.answers[q.id] = { given, isCorrect: correct, hintsUsed: hints };
@@ -329,6 +324,7 @@ async function answer(req: Request, attempt: Attempt, s: Scope) {
 
 async function hint(req: Request, attempt: Attempt) {
   const body = await readJson(req);
+  if (attempt.submittedAt) return fail(409, "Попытка уже завершена");
   if (!body) return fail(400, "Некорректный запрос");
   const q = attempt.questions.find((x) => x.question.id === text(body.questionId))?.question;
   if (!q) return fail(404, "Вопрос не найден");

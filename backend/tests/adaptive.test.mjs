@@ -437,6 +437,23 @@ test("P5: навыки, BKT, попытки, рекомендации и руч�
       200,
     );
     assert.deepEqual(hint, { level: 1, text: "Ответ — первый", hintsLeft: 0 });
+    const attemptsPath = `${root}/quizzes/${quiz.id}/attempts`;
+    const summary = await read(attemptsPath, student);
+    const saved = summary.current.questions;
+    assert.equal(summary.current.attemptId, firstAttempt.attemptId);
+    assert.equal(summary.used, 0);
+    assert.deepEqual(saved[0].answer, { given: 0, isCorrect: true, correct: 0 });
+    assert.deepEqual(saved[1].answer, { given: false, isCorrect: false, correct: true });
+    assert.deepEqual(saved[2].revealedHints, ["Ответ — первый"]);
+    assert.ok(saved.every((q) => !("correct" in q) && !("hints" in q)));
+    assert.ok(saved.slice(2).every((q) => !("answer" in q)));
+    assert.ok(!("revealedHints" in saved[0]));
+    assert.deepEqual(await expect(await send("POST", attemptsPath, {}, student), 200), summary.current);
+    assert.ok(!("current" in (await read(attemptsPath, other))));
+    if (process.env.TEST_WEB_URL) {
+      const viaNext = await expect(await get(process.env.TEST_WEB_URL, attemptsPath, student.cookie), 200);
+      assert.deepEqual(viaNext, summary);
+    }
     assert.equal(
       (
         await expect(
@@ -458,6 +475,11 @@ test("P5: навыки, BKT, попытки, рекомендации и руч�
     result = await answer(firstAttempt, "q-short", "  ПРОМПТ  ");
     assert.equal(result.isCorrect, true);
     assert.equal(result.skills[0].after, bkt(p, true, 0.05));
+    const restored = (await read(attemptsPath, student)).current.questions;
+    assert.equal(restored.filter((q) => q.answer).length, 4);
+    assert.equal(restored[3].answer.given, "  ПРОМПТ  ");
+    assert.deepEqual(restored[2].revealedHints, ["Ответ — первый"]);
+    assert.equal((await mastery(a)).pKnown, result.skills[0].after);
     await expect(
       await send(
         "POST",
@@ -469,6 +491,7 @@ test("P5: навыки, BKT, попытки, рекомендации и руч�
     );
     const score = await submit(firstAttempt);
     assert.deepEqual(score, { score: 3, max: 6, percent: 50 });
+    assert.ok(!("current" in (await read(attemptsPath, student))));
     assert.deepEqual(await submit(firstAttempt), score);
     await expect(
       await send(
@@ -688,6 +711,10 @@ test("P5: навыки, BKT, попытки, рекомендации и руч�
       200,
     );
     assert.equal(hint.text, "Первая подсказка");
+    const view = (await read(`${root}/quizzes/${quiz.id}/attempts`, other)).current;
+    assert.equal(view.questions.length, snapshot.questions.length);
+    assert.deepEqual(view.questions[0].revealedHints, ["Первая подсказка"]);
+    assert.ok(!("answer" in view.questions[0]));
     await expect(await send("DELETE", `${root}/activities/${quiz.id}`), 204);
     assert.equal((await answer(snapshot, "q-a", 0, other)).isCorrect, true);
     const result = await submit(snapshot, other);

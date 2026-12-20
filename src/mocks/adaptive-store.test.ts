@@ -1,5 +1,40 @@
 import { describe, expect, it } from "vitest";
-import { bkt, isCorrect } from "./adaptive-store";
+import { type Attempt, attemptView, bkt, isCorrect } from "./adaptive-store";
+
+it("попытка показывает только свои проверенные ответы и открытые подсказки", () => {
+  const attempt: Attempt = {
+    id: "attempt",
+    courseId: "course",
+    activityId: "quiz",
+    userId: "student",
+    startedAt: "2026-01-01",
+    max: 2,
+    questions: ["a", "b"].map((id, i) => ({
+      question: {
+        id,
+        courseId: "course",
+        activityId: "quiz",
+        text: id,
+        order: i + 1,
+        type: "boolean",
+        options: [],
+        correct: true,
+        hints: ["Открыта", "Скрыта"],
+      },
+      skillIds: [],
+    })),
+    answers: { a: { given: false, isCorrect: false, hintsUsed: 0 } },
+    hintCounts: { b: 1 },
+  };
+  const [answered, pending] = attemptView(attempt).questions;
+  expect(answered.answer).toEqual({ given: false, isCorrect: false, correct: true });
+  expect(answered.revealedHints).toBeUndefined();
+  expect(pending.revealedHints).toEqual(["Открыта"]);
+  expect(pending).not.toHaveProperty("answer");
+  expect(pending).not.toHaveProperty("correct");
+  expect(pending).not.toHaveProperty("hints");
+  expect(pending.hintsCount).toBe(2);
+});
 
 describe("Короткий ответ", () => {
   it.each([

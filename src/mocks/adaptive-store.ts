@@ -7,6 +7,8 @@ import type {
   AdaptiveNext,
   AdaptiveProgress,
   AdaptiveQuestion,
+  AttemptItem,
+  AttemptStart,
   Course,
   ReasonCode,
   Skill,
@@ -39,7 +41,7 @@ export interface Mastery {
 }
 
 interface AttemptAnswer {
-  given: unknown;
+  given: number | string | boolean;
   isCorrect: boolean;
   hintsUsed: number;
 }
@@ -57,6 +59,30 @@ export interface Attempt {
   questions: { question: StoredQuestion; skillIds: string[] }[];
   hintCounts: Record<string, number>;
   answers: Record<string, AttemptAnswer>;
+}
+
+export const studentView = (q: StoredQuestion): AttemptItem => ({
+  id: q.id,
+  type: q.type,
+  text: q.text,
+  options: q.options,
+  skillId: q.skillId ?? null,
+  order: q.order,
+  hintsCount: q.hints.length,
+});
+
+export function attemptView(attempt: Attempt): AttemptStart {
+  return {
+    attemptId: attempt.id,
+    questions: attempt.questions.map(({ question: q }) => {
+      const view = studentView(q);
+      const count = attempt.hintCounts[q.id];
+      if (count) view.revealedHints = q.hints.slice(0, count);
+      const saved = attempt.answers[q.id];
+      if (saved) view.answer = { given: saved.given, isCorrect: saved.isCorrect, correct: q.correct };
+      return view;
+    }),
+  };
 }
 
 export interface Recommendation {

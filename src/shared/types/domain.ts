@@ -444,13 +444,27 @@ export interface AttemptsSummary {
   used: number;
   /** есть начатая попытка — её можно продолжить */
   open: boolean;
+  /** Снимок только своей незавершённой попытки. Чтение не расходует лимит. */
+  current?: AttemptStart;
   /** лучший результат в процентах; нет — ещё не завершал */
   bestPercent?: number;
 }
 
 export interface AttemptStart {
   attemptId: string;
-  questions: AdaptiveQuestion[];
+  questions: AttemptItem[];
+}
+
+export interface AttemptItem extends Omit<AdaptiveQuestion, "correct" | "hints"> {
+  hintsCount: number;
+  revealedHints?: string[];
+  answer?: SavedAnswer;
+}
+
+export interface SavedAnswer {
+  given: number | string | boolean;
+  isCorrect: boolean;
+  correct: number | string | boolean;
 }
 
 export interface SkillChange {

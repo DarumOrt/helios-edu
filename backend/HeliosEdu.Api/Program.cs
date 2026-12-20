@@ -15,6 +15,7 @@ using HeliosEdu.Api.Audit;
 using HeliosEdu.Api.Tracking;
 using HeliosEdu.Api.Mail;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("Database")
@@ -30,7 +31,21 @@ builder.Services.AddDataProtection().SetApplicationName("HeliosEDU")
 builder.Services.AddScoped<MailService>();
 builder.Services.AddHostedService<MailWorker>();
 // Описание API для генерации типов фронтенда (npm run api:types, docs/api/openapi.json).
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options => options.AddSchemaTransformer((schema, context, _) =>
+{
+    // В ответах теста JsonElement ограничен типами трёх видов вопросов.
+    var type = context.JsonTypeInfo.Type;
+    if ((type == typeof(SavedAnswer) || type == typeof(AnswerResult)) && schema.Properties is { } fields)
+    {
+        foreach (var key in fields.Keys.Where(key => key is "given" or "correct"))
+            fields[key] = new OpenApiSchema
+            {
+                OneOf = [new OpenApiSchema { Type = JsonSchemaType.Integer }, new OpenApiSchema { Type = JsonSchemaType.Boolean },
+                    new OpenApiSchema { Type = JsonSchemaType.String }]
+            };
+    }
+    return Task.CompletedTask;
+}));
 builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull);
 builder.Services.AddProblemDetails();
