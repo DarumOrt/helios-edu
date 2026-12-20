@@ -35,6 +35,16 @@ public static class GradesEndpoints
             .ThenInclude(section => section.Activities.OrderBy(activity => EF.Property<int>(activity, "Position")))
             .SingleOrDefaultAsync(course => course.Id == courseId, token);
 
+    private static async Task<Course?> CourseForGrading(LearningDbContext db, HttpContext context, string courseId)
+    {
+        // Как в CourseEditorFilter, удерживаем блокировку до конца транзакции ManagementWriteFilter.
+        // Максимум читаем только после блокировки, иначе конструктор успеет поменять шкалу.
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT 1 FROM \"Courses\" WHERE \"Id\" = {courseId} AND \"TenantId\" = {Actor(context).TenantId} FOR UPDATE",
+            context.RequestAborted);
+        return await VisibleCourse(db, context.User, courseId, context.RequestAborted);
+    }
+
     private static Activity? Material(Course course, string activityId) =>
         course.Sections.SelectMany(section => section.Activities).FirstOrDefault(activity => activity.Id == activityId);
 
@@ -146,12 +156,13 @@ public static class GradesEndpoints
     {
         var actor = Actor(context);
         if (!CanReview(actor)) return Fail(403, "Недостаточно прав");
-        var submission = await db.Submissions.SingleOrDefaultAsync(item => item.Id == id, context.RequestAborted);
-        var course = submission is null ? null : await VisibleCourse(db, context.User, submission.CourseId, context.RequestAborted);
-        if (submission is null || course is null) return Fail(404, "not found");
-        var max = Material(course, submission.ActivityId) is { } activity ? MaxOf(activity) : 100;
         var input = await ManagementInput.ReadAsync(context.Request);
         if (input is null) return Fail(400, "Некорректный запрос");
+        var submission = await db.Submissions.SingleOrDefaultAsync(item => item.Id == id, context.RequestAborted);
+        var course = submission is null ? null : await CourseForGrading(db, context, submission.CourseId);
+        if (submission is null || course is null || Material(course, submission.ActivityId) is not { } activity)
+            return Fail(404, "not found");
+        var max = MaxOf(activity);
         var fields = new Dictionary<string, string>();
         var grade = input.Number("grade");
         if (grade is not { } value || value < 0 || value > max) fields["grade"] = $"Оценка — число от 0 до {max}";
@@ -250,7 +261,7 @@ public static class GradesEndpoints
         if (!CanReview(actor)) return Fail(403, "Недостаточно прав");
         var input = await ManagementInput.ReadAsync(context.Request);
         if (input is null) return Fail(400, "Некорректный запрос");
-        var course = await VisibleCourse(db, context.User, input.Text("courseId"), context.RequestAborted);
+        var course = await CourseForGrading(db, context, input.Text("courseId"));
         var activity = course is null ? null : Material(course, input.Text("itemId"));
         var student = course is null ? null : (await Students(db, course.Id, context.RequestAborted))
             .SingleOrDefault(account => account.Id == input.Text("userId"));

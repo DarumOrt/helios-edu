@@ -36,6 +36,8 @@
 | `PATCH /api/courses/{id}/activities/{activityId}` | `{ title?, …поля типа, sectionId? }` | `200 Activity`; `type` в теле, отличный от текущего → `400 fields.type = "Тип материала изменить нельзя"`; нет модуля → `400 fields.sectionId = "Такого модуля нет"` |
 | `DELETE /api/courses/{id}/activities/{activityId}` | — | `204`. Если есть сданные работы, [C# возвращает 409](../../backend/HeliosEdu.Api/Courses/CourseBuilderEndpoints.cs) |
 
+Для задания нельзя изменить шкалу так, чтобы хотя бы одна сохранённая оценка превысила новый максимум. Это касается и выбывших студентов. При сбросе `maxGrade` в `null` максимум равен 100. Конфликт возвращает `409` и `fields.maxGrade`, остальные изменения этого запроса тоже отменяются. При равенстве максимума и оценки изменение разрешено.
+
 В режиме «Сервер» Next пересылает запрос в C#. В демо [обработчик Next](../../src/app/api/courses/[id]/activities/[activityId]/route.ts) проверяет сданные работы в моках. Сроки хранения и восстановление — в [P8](p8-trash-accounts.md).
 
 `GET /api/courses/{id}` возвращает модули по `Order`, материалы по `Position`. Неизвестный модуль при сортировке материалов даёт `400 fields.activityIds`.

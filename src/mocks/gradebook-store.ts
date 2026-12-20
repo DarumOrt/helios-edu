@@ -63,6 +63,11 @@ function marks(courseId: string, userId: string): Map<string, number> {
   return result;
 }
 
+export function hasGradeAbove(courseId: string, activityId: string, max: number): boolean {
+  // Учитываем и тех, кто уже выбыл из курса.
+  return allDemoUsers().some((user) => (marks(courseId, user.id).get(activityId) ?? 0) > max);
+}
+
 function row(cols: Activity[], userId: string, courseId: string) {
   const m = marks(courseId, userId);
   const items = cols.map((a) => ({
