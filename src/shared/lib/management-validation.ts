@@ -27,6 +27,8 @@ export interface CohortInput {
 
 export interface CourseInput {
   cohortIds?: string[];
+  addCohortIds?: string[];
+  expectedCohortIds?: string[];
   code: string;
   title: string;
   category: string;
@@ -69,6 +71,14 @@ export function validateCohort(input: Partial<CohortInput>, partial = false): Fi
   return e;
 }
 
+/** Для добавления достаточно новых групп. Снятие требует сверки с исходным списком. */
+export function courseGroupPatch(initial: string[], selected: string[]) {
+  if (initial.some((id) => !selected.includes(id)))
+    return { cohortIds: selected, expectedCohortIds: initial };
+  const added = selected.filter((id) => !initial.includes(id));
+  return added.length ? { addCohortIds: added } : {};
+}
+
 export function validateCourse(
   input: Partial<CourseInput>,
   partial = false,
@@ -92,11 +102,18 @@ export function validateCourse(
   const academicYear = text(input.academicYear);
   if (academicYear && !isAcademicYear(academicYear)) e.academicYear = "Учебный год в формате 2026/2027";
   if (input.status !== undefined && !COURSE_STATUSES.includes(input.status)) e.status = "Неизвестный статус";
+  const { cohortIds, addCohortIds, expectedCohortIds } = input;
   if (
-    input.cohortIds !== undefined &&
-    (!Array.isArray(input.cohortIds) ||
-      input.cohortIds.length > 200 ||
-      input.cohortIds.some((id) => typeof id !== "string"))
+    (addCohortIds !== undefined && (!partial || cohortIds !== undefined)) ||
+    (expectedCohortIds !== undefined && (!partial || cohortIds === undefined))
+  ) {
+    e.cohortIds = "Укажите один способ изменения групп";
+  } else if (
+    [cohortIds, addCohortIds, expectedCohortIds].some(
+      (ids) =>
+        ids !== undefined &&
+        (!Array.isArray(ids) || ids.length > 200 || ids.some((id) => typeof id !== "string")),
+    )
   )
     e.cohortIds = "Выберите существующие группы (не более 200)";
   return e;

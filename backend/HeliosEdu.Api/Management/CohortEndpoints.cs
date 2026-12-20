@@ -95,6 +95,9 @@ public static partial class ManagementEndpoints
         var fields = Cohort(input, true);
         if (input.Has("faculty")) await ValidateFaculty(context, db, input.OptionalText("faculty"), fields, group.Faculty);
         var courseIds = input.Ids("courseIds");
+        var expected = input.Ids("expectedCourseIds");
+        if (input.Has("expectedCourseIds") && (expected is null || courseIds is null))
+            fields["courseIds"] = "Проверьте исходный список курсов";
         if (input.Has("courseIds") && (courseIds is null ||
                 await db.Courses.CountAsync(course => courseIds.Contains(course.Id) && course.DeletedAt == null, context.RequestAborted) != courseIds.Length))
             fields["courseIds"] = "Есть неизвестные курсы";
@@ -125,6 +128,8 @@ public static partial class ManagementEndpoints
             var oldLinks = await db.CohortCourses.Where(link => link.CohortId == id &&
                     db.Courses.Any(course => course.Id == link.CourseId && course.DeletedAt == null))
                 .ToListAsync(context.RequestAborted);
+            if (expected is null || !oldLinks.Select(link => link.CourseId).ToHashSet().SetEquals(expected))
+                return Fail(409, "Курсы группы изменились. Обновите страницу и проверьте список.");
             db.CohortCourses.RemoveRange(oldLinks.Where(l => !courseIds.Contains(l.CourseId)));
             foreach (var link in oldLinks.Where(l => courseIds.Contains(l.CourseId))) link.Position = Array.IndexOf(courseIds, link.CourseId);
             db.CohortCourses.AddRange(courseIds.Where(courseId => oldLinks.All(l => l.CourseId != courseId)).Select((courseId, position) => new CohortCourse

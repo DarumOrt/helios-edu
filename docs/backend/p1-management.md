@@ -93,8 +93,8 @@
 
 **`POST /api/cohorts`** `{ name, faculty? }` → `201 Cohort`. Дубликат названия → `409 fields.name`.
 
-**`PATCH /api/cohorts/{id}`** `{ name?, faculty?: string|null, courseIds?: string[] }` → `200 Cohort`.
-`courseIds` — полный список курсов группы; неизвестный курс → `400 fields.courseIds`.
+**`PATCH /api/cohorts/{id}`** `{ name?, faculty?: string|null, courseIds?: string[], expectedCourseIds?: string[] }` → `200 Cohort`.
+Вместе с новым списком `courseIds` передать исходный `expectedCourseIds`. Неизвестный курс даёт `400 fields.courseIds`. Если исходного списка нет или он устарел, сервер отклоняет изменение с `409`. При переименовании группы оба списка опускаются.
 
 **`PUT /api/cohorts/{id}/members`** `{ memberIds: string[] }` → `200 Cohort`. Состав **целиком**:
 добавленные переходят из прежних групп, убранные остаются без группы. Не-студент в списке →
@@ -108,8 +108,8 @@
 (с `status: "draft"`, `coverColor`). `code` приводится к верхнему регистру, уникален → `409 fields.code`.
 При создании преподавателем сервер назначает его владельцем курса. Для назначения другого преподавателя `tutorId` — существующий пользователь с ролью `tutor`, иначе `400 fields.tutorId = "Выберите преподавателя"`.
 
-**`PATCH /api/courses/{id}`** `{ title?, category?, description?, tutorId?, faculty?, academicYear?, status?, cohortIds? }` → `200 CourseSummary`.
-`cohortIds` заменяет список назначенных групп. [Правила изменения состава](course-enrollment.md).
+**`PATCH /api/courses/{id}`** `{ title?, category?, description?, tutorId?, faculty?, academicYear?, status?, addCohortIds?, cohortIds?, expectedCohortIds? }` → `200 CourseSummary`.
+Для добавления достаточно `addCohortIds`. При замене `cohortIds` требуется исходный `expectedCohortIds`. [Правила изменения состава](course-enrollment.md).
 Передан `code` → `400 fields.code = "Код курса изменить нельзя"`. Право `course.edit`: преподаватель правит
 только свой курс (чужой → `404`) и может выбрать факультет. Попытка преподавателя изменить `tutorId` или `academicYear` →
 `403 { error: "Преподавателя и учебный год курса меняет организатор" }`.

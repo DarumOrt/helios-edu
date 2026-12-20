@@ -9,7 +9,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button, Dialog, Field, Input, Select, Textarea, describedBy } from "@/shared/ui";
-import { COURSE_STATUSES, validateCourse } from "@/shared/lib/management-validation";
+import { COURSE_STATUSES, courseGroupPatch, validateCourse } from "@/shared/lib/management-validation";
 import { useFaculties } from "@/shared/lib/use-faculties";
 import { currentAcademicYear } from "@/shared/lib/faculties";
 import type { Cohort, Course, CourseStatus, User } from "@/shared/types/domain";
@@ -54,9 +54,10 @@ function CourseDialogForm({
   managed = true,
   cohorts,
 }: CourseDialogProps & { cohorts: Cohort[] }) {
-  const [cohortIds, setCohortIds] = useState(() =>
+  const [initialCohortIds] = useState(() =>
     cohorts.filter((g) => course && g.courseIds.includes(course.id)).map((g) => g.id),
   );
+  const [cohortIds, setCohortIds] = useState(initialCohortIds);
   const router = useRouter();
   const editing = Boolean(course);
   const { data: faculties } = useFaculties();
@@ -78,7 +79,13 @@ function CourseDialogForm({
     event.preventDefault();
     const { code, status, tutorId, faculty, academicYear, ...meta } = values;
     const card = managed
-      ? { ...meta, tutorId, faculty, academicYear, cohortIds }
+      ? {
+          ...meta,
+          tutorId,
+          faculty,
+          academicYear,
+          ...(editing ? courseGroupPatch(initialCohortIds, cohortIds) : { cohortIds }),
+        }
       : editing
         ? { ...meta, faculty }
         : { ...meta, faculty, tutorId };

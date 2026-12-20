@@ -75,7 +75,13 @@ test("C#: корзина курса и корзина курсов, оконча
     }),
     201,
   );
-  await expect(await send(organizer, "PATCH", `/api/cohorts/${group.id}`, { courseIds: [course.id] }), 200);
+  await expect(
+    await send(organizer, "PATCH", `/api/cohorts/${group.id}`, {
+      courseIds: [course.id],
+      expectedCourseIds: [],
+    }),
+    200,
+  );
   const student = await login(apiUrl, created.user.email, created.temporaryPassword);
   const section = await expect(await send(tutor, "POST", `${root}/sections`, { title: "Модуль" }), 201);
   const task = await expect(

@@ -47,7 +47,7 @@ public static partial class ManagementEndpoints
         var fields = ManagementValidation.Course(input, false, actor.Role == "tutor" ? actor.Id : null);
         await ValidateFaculty(context, db, input.OptionalText("faculty"), fields);
         if (actor.Role != "tutor") await ValidateTutor(input, false, context, db, fields);
-        await ValidateCourseGroups(input, context, db, fields);
+        await ValidateAndLockCourseGroups(input, context, db, fields);
         if (fields.Count > 0) return Invalid(fields);
         var code = input.Text("code").ToUpperInvariant();
         if (await db.Courses.Where(course => course.Code == code).Select(course => (bool?)(course.DeletedAt != null))
@@ -60,10 +60,9 @@ public static partial class ManagementEndpoints
             Status = "draft", CoverColor = CoverColors[RandomNumberGenerator.GetInt32(CoverColors.Length)],
             Faculty = input.OptionalText("faculty"), AcademicYear = input.OptionalText("academicYear") };
         var position = await db.Courses.MaxAsync(item => (int?)EF.Property<int>(item, "Position"), context.RequestAborted) ?? -1;
-        await LockCourseGroups(input, context, db);
         db.Courses.Add(course);
         db.Entry(course).Property("Position").CurrentValue = position + 1;
-        await SetCourseGroups(input, course, context, db);
+        if (await SetCourseGroups(input, course, context, db) is { } groupError) return groupError;
         AuditLog.Write(db, context, "course.created", "course", course.Id, $"{course.Code} · {course.Title}",
             AuditLog.Diff(("Преподаватель", null, await TutorName(db, course.TutorId, context.RequestAborted))));
         await db.SaveChangesAsync(context.RequestAborted);
@@ -83,9 +82,8 @@ public static partial class ManagementEndpoints
             return Fail(403, "Преподавателя и учебный год курса меняет организатор");
         if (input.Has("code")) return Fail(400, "Код курса изменить нельзя", new() { ["code"] = "Код курса изменить нельзя" });
         var fields = ManagementValidation.Course(input, true);
-        await ValidateCourseGroups(input, context, db, fields);
+        await ValidateAndLockCourseGroups(input, context, db, fields);
         if (fields.Count > 0) return Invalid(fields);
-        await LockCourseGroups(input, context, db);
         var course = await db.Courses.FromSqlInterpolated($"SELECT * FROM \"Courses\" WHERE \"Id\" = {id} FOR UPDATE")
             .SingleOrDefaultAsync(context.RequestAborted);
         if (course is null || course.DeletedAt != null || !AccessRules.CanEditCourse(actor, course)) return Fail(404, "not found");
@@ -105,7 +103,7 @@ public static partial class ManagementEndpoints
         if (input.Has("faculty")) course.Faculty = input.OptionalText("faculty");
         if (input.Has("academicYear")) course.AcademicYear = input.OptionalText("academicYear");
         if (input.Has("status")) course.Status = input.Choice("status");
-        await SetCourseGroups(input, course, context, db);
+        if (await SetCourseGroups(input, course, context, db) is { } groupError) return groupError;
         var changes = AuditLog.Diff(("Название", before.Title, course.Title), ("Направление", before.Category, course.Category),
             ("Описание", before.Description, course.Description),
             ("Преподаватель", before.Tutor, await TutorName(db, course.TutorId, context.RequestAborted)),

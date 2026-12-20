@@ -105,7 +105,10 @@ test("C#: временный пароль, смена пароля, сброс �
       201,
     );
     await expect(
-      await send(organizer, "PATCH", `/api/cohorts/${group.id}`, { courseIds: ["c-dor-ai"] }),
+      await send(organizer, "PATCH", `/api/cohorts/${group.id}`, {
+        courseIds: ["c-dor-ai"],
+        expectedCourseIds: [],
+      }),
       200,
     );
     try {
@@ -132,7 +135,13 @@ test("C#: временный пароль, смена пароля, сброс �
       assert.deepEqual([lesson.rows[0].userName, lesson.rows[0].coverage], ["Удалённый пользователь", 20]);
     } finally {
       // группа больше не ведёт курс — число участников c-dor-ai прежнее
-      await expect(await send(organizer, "PATCH", `/api/cohorts/${group.id}`, { courseIds: [] }), 200);
+      await expect(
+        await send(organizer, "PATCH", `/api/cohorts/${group.id}`, {
+          courseIds: [],
+          expectedCourseIds: ["c-dor-ai"],
+        }),
+        200,
+      );
     }
   });
 });

@@ -1,14 +1,7 @@
 import { mutate } from "swr";
 import { api } from "@/shared/lib/api-client";
-import type {
-  Cohort,
-  Course,
-  CourseStatus,
-  Role,
-  User,
-  UserStatus,
-  PasswordResetResult,
-} from "@/shared/types/domain";
+import type { CourseInput } from "@/shared/lib/management-validation";
+import type { Cohort, Course, Role, User, UserStatus, PasswordResetResult } from "@/shared/types/domain";
 
 // Контракт управления — один для моков Next и C# API (docs/backend/p1-management.md).
 export interface UserPayload {
@@ -21,17 +14,7 @@ export interface UserPayload {
   status?: UserStatus;
 }
 
-export interface CoursePayload {
-  cohortIds?: string[];
-  code?: string;
-  title?: string;
-  category?: string;
-  description?: string;
-  tutorId?: string;
-  status?: CourseStatus;
-  faculty?: string;
-  academicYear?: string;
-}
+export type CoursePayload = Partial<CourseInput>;
 
 export const adminApi = {
   /** сервер возвращает временный пароль один раз; в демо его нет */
@@ -47,8 +30,10 @@ export const adminApi = {
   ) => api.post<User>(`/api/users/${encodeURIComponent(id)}/application`, p),
   rejectApplication: (id: string) => api.del<void>(`/api/users/${encodeURIComponent(id)}/application`),
   createCohort: (p: { name: string; faculty?: string }) => api.post<Cohort>("/api/cohorts", p),
-  updateCohort: (id: string, p: { name?: string; faculty?: string | null; courseIds?: string[] }) =>
-    api.patch<Cohort>(`/api/cohorts/${id}`, p),
+  updateCohort: (
+    id: string,
+    p: { name?: string; faculty?: string | null; courseIds?: string[]; expectedCourseIds?: string[] },
+  ) => api.patch<Cohort>(`/api/cohorts/${id}`, p),
   setMembers: (id: string, memberIds: string[]) =>
     api.put<Cohort>(`/api/cohorts/${id}/members`, { memberIds }),
   deleteCohort: (id: string) => api.del<void>(`/api/cohorts/${id}`),

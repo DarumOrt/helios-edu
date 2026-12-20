@@ -158,7 +158,15 @@ for (const [name, baseUrl] of [
         } finally {
           await send("PATCH", organizerPath, { organizerFaculties: null }, admin);
           if (shared) {
-            await send("PATCH", "/api/courses/" + shared.id, { cohortIds: [] }, admin);
+            await send(
+              "PATCH",
+              "/api/courses/" + shared.id,
+              {
+                cohortIds: [],
+                expectedCohortIds: [createdGroup.id, "co-1"],
+              },
+              admin,
+            );
             await send("DELETE", "/api/courses/" + shared.id, undefined, admin);
           }
           if (member) await send("DELETE", "/api/users/" + member.id, undefined, admin);
@@ -471,7 +479,10 @@ for (const [name, baseUrl] of [
         }
         await expect(await patchCourse(course.id, { status: "published" }), 200);
         await expect(
-          await patchGroup("co-1", { courseIds: [...groupBefore.courseIds, course.id, course.id] }),
+          await patchGroup("co-1", {
+            courseIds: [...groupBefore.courseIds, course.id, course.id],
+            expectedCourseIds: groupBefore.courseIds,
+          }),
           200,
         );
         assert.equal((await get(baseUrl, `/api/courses/${course.id}`, student.cookie)).status, 200);
@@ -554,7 +565,11 @@ for (const [name, baseUrl] of [
         await expect(await patchUser(createdUser.id, { role: "student" }, admin), 200);
       });
     } finally {
-      await expect(await patchGroup("co-1", { courseIds: groupBefore.courseIds }), 200);
+      const current = await (await get(baseUrl, "/api/cohorts/co-1", organizer.cookie)).json();
+      await expect(
+        await patchGroup("co-1", { courseIds: groupBefore.courseIds, expectedCourseIds: current.courseIds }),
+        200,
+      );
       if (createdUser)
         await expect(
           await patchUser(createdUser.id, { role: "student", group: null, status: "active" }, admin),
