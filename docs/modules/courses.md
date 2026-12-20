@@ -4,7 +4,7 @@
 - C#: `backend/HeliosEdu.Api/Courses/`, `Files/`
 - Next: `src/features/courses/`, `course-builder/`, `search/`, `src/app/(app)/courses/` (кроме страниц плеера),
   `src/app/api/courses/`, `catalog/`, `files/`, `src/shared/lib/content-validation.ts`, `file-rules.ts`, `upload.ts`
-- Тесты: `backend/tests/course-builder.test.mjs`, `catalog.test.mjs`, `files.test.mjs`, `trash.test.mjs`, `api.test.mjs`
+- Тесты в `backend/tests/` — `course-builder.test.mjs`, `catalog.test.mjs`, `files.test.mjs`, `trash.test.mjs`, `api.test.mjs`. Назначения и доступ проверяют [enrollment.test.mjs](../../backend/tests/enrollment.test.mjs) и [bulk-mail.test.mjs](../../backend/tests/bulk-mail.test.mjs).
 
 ## Контракт
 - [Конструктор](../backend/p2-course-builder.md), [файлы и преобразование конспектов](../backend/p6-files.md), [корзина](../backend/p8-trash-accounts.md), [решение по хранилищу](../adr/0001-object-storage.md).
@@ -13,7 +13,7 @@
 
 ## Проверки модуля
 
-`npm test -- content-validation file-rules` проверяет правила полей и загрузки. Для C# выполнить `npm run build:backend`, перед PR — `npm run test:backend` по правилам [AGENTS.md](../../AGENTS.md).
+`npm test -- content-validation file-rules enrollment` проверяет поля, загрузку и [правила записи](../../src/shared/lib/enrollment.test.ts). Серверные проверки — по [AGENTS.md](../../AGENTS.md).
 
 ## Готово
 
@@ -39,6 +39,4 @@
 
 ## Что осталось
 - Проверить просмотр материалов на физическом телефоне и на опубликованном сайте.
-
-## Для основной сессии
-—
+- Проверить параллельное назначение групп двумя редакторами. `EnrollmentPanel` и `CourseDialog` передают полный `cohortIds`. Устаревший список может снять чужое назначение, даже если пользователь хотел только добавить группу.

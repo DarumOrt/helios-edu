@@ -17,7 +17,7 @@
 
 У PDF, видео и презентаций с просмотром через PDF поле `media` содержит полуоткрытые интервалы `watched` (индексы страниц или слайдов с нуля либо миллисекунды видео), `active` (миллисекунды UTC) и `positionAt` (время действия в мс UTC). Перекрытия объединяются. Более поздняя позиция сохраняется при запоздалой доставке снимка. Новая вкладка использует те же ключи трекинга. Скачивание файла не отправляет снимок.
 
-Засчитанный трекингом материал считается «пройдено» и в прогрессе курса (`CourseProgress`), и в P5 (`AdaptiveEngine.Completed`).
+Засчитанный трекингом материал считается пройденным в `CourseProgress` и `AdaptiveEngine.Completed`. [Аналитика и рейтинг](../../backend/HeliosEdu.Api/Tracking/TrackingEndpoints.cs) используют `AccessRules.CourseStudents`. В составе учитываются назначенные группы, индивидуальные записи, исключения и область доступа организатора.
 
 ## Эндпоинты
 
@@ -26,9 +26,9 @@
 | `POST /api/tracking/progress` | кто видит курс | `{ courseId, activityId, sessionId, coverage, activeTimeSec, completed, seeks?, pauses?, maxRate?, pagesViewed?, totalPages?, durationSec?, position?, media? }` → `200 { ok, accepted }`. Курс не виден или материал не из курса / не отслеживается — `404`; нет `sessionId` — `400` |
 | `GET /api/tracking/progress?courseId=&activityId=` | кто видит курс | свой `ProgressInfo` или `null` |
 | `POST /api/tracking/events` | кто видит курс | `{ courseId, events: [{ sessionId, activityId, activityType, verb, position?, payload?, ts }] }` → `200 { ok, accepted }`; больше 200 — `400`; чужие материалы и неизвестные глаголы пропускаются |
-| `GET /api/analytics/course/{courseId}` | преподаватель своего курса, организатор, администратор (студент — `403`, чужой курс — `404`) | `{ activities: [{ activityId, title, type, started, completed, total, avgCoverage, avgTimeSec }] }` — по ученикам групп курса |
+| `GET /api/analytics/course/{courseId}` | преподаватель своего курса, организатор, администратор (студент — `403`, чужой курс — `404`) | `{ activities: [{ activityId, title, type, started, completed, total, avgCoverage, avgTimeSec }] }` — по доступным участникам курса |
 | `GET /api/analytics/lesson/{activityId}?courseId=&userId=` | те же | `{ rows: LessonStatRow[], events? }` — с `userId` его строка и лента событий |
-| `GET /api/hub/leaderboard?courseId=` | кто видит курс | `{ courseId, entries: LeaderboardEntry[] }` — вся группа курса с именами |
+| `GET /api/hub/leaderboard?courseId=` | кто видит курс | `{ courseId, entries: LeaderboardEntry[] }` — рейтинг участников курса с именами |
 | `GET /api/schedule?group=` | студент — только своя группа (`403`), остальные — любая | `{ group, pairs, slots }`; без группы — `400` |
 
 **Балл лидерборда:** 50% — среднее покрытие видео и документов, 30% — средний лучший результат тестов

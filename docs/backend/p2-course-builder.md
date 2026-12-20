@@ -1,6 +1,6 @@
 # P2 · Конструктор курса в C# API
 
-Конструктор реализован в C# API. Ниже сохранена спецификация этапа. Текущие ограничения, исходники и проверки — в [отчёте модуля](../modules/courses.md).
+Серверные операции — в [CourseBuilderEndpoints](../../backend/HeliosEdu.Api/Courses/CourseBuilderEndpoints.cs). Зона ответственности и проверки — в [модуле курсов](../modules/courses.md).
 
 | Что | Где смотреть |
 | --- | --- |
@@ -9,20 +9,11 @@
 | Поля по типам и тексты ошибок | `src/shared/lib/content-validation.ts` (`ACTIVITY_FIELDS`, `validateSection`, `validateActivity`) |
 | Режим «Демо» | `src/app/api/courses/[id]/sections/**`, `src/app/api/courses/[id]/activities/[activityId]/route.ts`, `src/mocks/course-store.ts` |
 
-## 1. Модель данных (миграция `CourseBuilderP2`)
+## 1. Модель данных
 
-`Section` и `Activity` уже есть (owned-коллекции `Course`). Добавить в `Activity`:
-- `Description` (`string?`, до 4000) — условие задания;
-- `MaxGrade` (`int?`, 1–1000) — для задания; при создании задания без значения — `100`.
-
-`Due` сейчас строка — **храните ISO 8601 с часовым поясом** (`DateTimeOffset` и сериализация в ISO тоже подходят,
-главное — в ответе ISO-строка). Клиент присылает `due` уже в ISO с поясом; `null` — убрать срок.
-
-**Id:** новые модули — `s-xxxxxxxx`, материалы — `a-xxxxxxxx` (8 hex из GUID). Исходные id уникальны только внутри
-курса — не меняйте их и не делайте глобальных проверок уникальности по старым данным.
-
-**Внимание к ключу:** сейчас ключ материала — `(CourseId, SectionId, Id)`. Перенос материала в другой модуль
-(`PATCH … { sectionId }`) меняет ключ — для owned-сущности EF это удаление и добавление; сохраните поля и `Position`.
+- `Section` и `Activity` — вложенные коллекции курса в EF Core. Условия задания хранятся в `Description`, максимальный балл в `MaxGrade`. Срок `Due` хранится как `DateTimeOffset?`. API возвращает ISO 8601 в UTC с суффиксом `Z`. Значение `due: null` снимает срок.
+- Идентификаторы материалов и модулей уникальны внутри курса. Новые идентификаторы имеют вид `s-xxxxxxxx` и `a-xxxxxxxx`.
+- Ключ материала — `(CourseId, SectionId, Id)`. Перенос через `PATCH … { sectionId }` меняет ключ. EF удаляет старую запись и добавляет копию с тем же `Id` в конец целевого модуля. Порядок пересчитывается в транзакции с блокировкой курса.
 
 ## 2. Права
 
@@ -38,24 +29,24 @@
 | --- | --- | --- |
 | `POST /api/courses/{id}/sections` | `{ title }` | `201 Section` (в конец, `order = n + 1`, `activities: []`) |
 | `PATCH /api/courses/{id}/sections/{sectionId}` | `{ title }` | `200 Section` |
-| `DELETE /api/courses/{id}/sections/{sectionId}` | — | `204`; есть материалы → `409 { error: "В модуле есть материалы — сначала удалите или перенесите их" }` |
+| `DELETE /api/courses/{id}/sections/{sectionId}` | — | `204`. При наличии материалов или результатов по навыкам модуля — `409` |
 | `PUT /api/courses/{id}/sections/order` | `{ sectionIds }` — все модули курса по одному разу | `200 Section[]` (с пересчитанным `order` 1…n); иначе `400 fields.sectionIds = "Неверный порядок модулей"` |
 | `POST /api/courses/{id}/sections/{sectionId}/activities` | `{ type, title, …поля типа }` | `201 Activity` (в конец модуля) |
 | `PUT /api/courses/{id}/sections/{sectionId}/activities/order` | `{ activityIds }` — все материалы модуля | `200 Activity[]`; иначе `400 fields.activityIds = "Неверный порядок материалов"` |
 | `PATCH /api/courses/{id}/activities/{activityId}` | `{ title?, …поля типа, sectionId? }` | `200 Activity`; `type` в теле, отличный от текущего → `400 fields.type = "Тип материала изменить нельзя"`; нет модуля → `400 fields.sectionId = "Такого модуля нет"` |
-| `DELETE /api/courses/{id}/activities/{activityId}` | — | `204` |
+| `DELETE /api/courses/{id}/activities/{activityId}` | — | `204`. Если есть сданные работы, [C# возвращает 409](../../backend/HeliosEdu.Api/Courses/CourseBuilderEndpoints.cs) |
 
-`GET /api/courses/{id}` должен отдавать `description` и `maxGrade` материалов, модули — по `order`, материалы — по `Position`.
+В режиме «Сервер» Next пересылает запрос в C#. В демо [обработчик Next](../../src/app/api/courses/[id]/activities/[activityId]/route.ts) проверяет сданные работы в моках. Сроки хранения и восстановление — в [P8](p8-trash-accounts.md).
 
-**Удаление задания со сданными работами** запрещает Next до пересылки (работы пока хранятся в Next) — в C# ничего делать не нужно.
+`GET /api/courses/{id}` возвращает модули по `Order`, материалы по `Position`. Неизвестный модуль при сортировке материалов даёт `400 fields.activityIds`.
 
 ### Поля по типам (лишние поля отбрасываются молча, как в моке)
 
-| Тип | Поля | Обязательно при создании |
+| Тип | Поля | Правила создания |
 | --- | --- | --- |
 | `video` | `title`, `src`, `durationMin` | `src` |
 | `pdf` | `title`, `pages`, `src` | конспект PDF, DOC, DOCX, ODT, RTF или TXT. Для просмотра PDF.js определяет число страниц исходного PDF или PDF-копии |
-| `presentation` | `title`, `pages`, `src` | число слайдов из PDF для просмотра, у старых материалов без файла — `pages` |
+| `presentation` | `title`, `pages`, `src` | нужен `src` или число слайдов `pages`. При наличии PDF для просмотра число слайдов определяет PDF.js |
 | `quiz` | `title`, `due`, `durationMin`, `maxAttempts` | `maxAttempts` — 1…20 или пусто (без ограничения): «Попыток — от 1 до 20 или без ограничения» |
 | `assignment` | `title`, `due`, `description`, `maxGrade` | — (`maxGrade` по умолчанию 100) |
 
@@ -77,27 +68,8 @@
 | description | до 4000 | Условие — до 4000 символов |
 | maxGrade | целое 1–1000 | Максимальная оценка — от 1 до 1000 |
 
-## 5. Тесты — `backend/tests/course-builder.test.mjs`
+## 5. Проверки
 
-Цикл `[["C#", apiUrl], ["Next.js", TEST_WEB_URL]]`, как в `auth.test.mjs`; подключить в `ci.yml`.
-**Работайте на отдельном курсе**, созданном организатором в начале теста (P1, `POST /api/courses`), — не трогайте
-`c-dor-ai`: на его содержимое опираются `api.test.mjs` и трекинг.
-
-1. Преподаватель курса добавляет модуль и материалы всех 5 типов; студент — `403`; чужой преподаватель (создайте
-   второго через P1) — `404`.
-2. Валидация: видео без `src`, презентация без файла и числа слайдов, `maxGrade: 0`, неизвестный `type` → `400` с нужным `fields`.
-3. Задание без `maxGrade` → `100`; лишние поля (`maxGrade` у видео) не сохраняются.
-4. Порядок модулей и материалов: корректный → `200` и новый порядок в `GET /api/courses/{id}`; неполный список → `400`.
-5. Перенос материала в другой модуль сохраняет его поля; `type` в PATCH → `400`.
-6. `due: null` убирает срок; `due` в ISO возвращается как дата того же момента.
-7. Удаление: непустой модуль → `409`, пустой → `204`; материал → `204`.
-
-## Архив этапа — первоначальные критерии приёмки
-
-- [ ] миграция `CourseBuilderP2`, `dotnet build` без предупреждений
-- [ ] эндпоинты раздела 3 с правами раздела 2 и текстами раздела 4
-- [ ] `course-builder.test.mjs` проходит для C# и через Next, старые тесты зелёные
-- [ ] в режиме «Сервер» конструктор работает под преподавателем курса без «ещё не подключено»
-- [ ] `backend/README.md` дополнен
+[Тесты конструктора](../../backend/tests/course-builder.test.mjs) работают напрямую с C# и через Next при заданном `TEST_WEB_URL`. Они проверяют права, типы материалов, перенос, порядок и валидацию на отдельном курсе. Для изменений удаления и восстановления также нужны [тесты корзины](../../backend/tests/trash.test.mjs). Команды запуска — в [модуле курсов](../modules/courses.md).
 
 Первоначальный запрос на разработку сохранён в [истории P2](https://github.com/DarumOrt/helios-edu/blob/9bfb434c24887735ad50d45e62060c63e62d9fb8/docs/backend/p2-course-builder.md).
