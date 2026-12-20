@@ -155,7 +155,9 @@ public static partial class AdaptiveEndpoints
         var type = input.Text("type");
         if (type is not ("activity.viewed" or "activity.completed")) return Invalid(new() { ["type"] = "Этот тип события нельзя отправить с клиента" });
         var activityId = input.Text("activityId");
-        if (!AdaptiveEngine.Materials(Current(http)).Any(item => item.Activity.Id == activityId)) return Fail(404, "Материал не найден");
+        var material = AdaptiveEngine.Materials(Current(http)).FirstOrDefault(item => item.Activity.Id == activityId).Activity;
+        if (material is null) return Fail(404, "Материал не найден");
+        if (!material.CanTrackMaterial()) return Fail(409, "Просмотр этого материала недоступен");
         double? coverage = null;
         if (input.Has("coverage"))
         {

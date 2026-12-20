@@ -7,6 +7,7 @@ import { canEditCourse } from "@/shared/auth/management";
 import { backendForward } from "@/shared/lib/backend";
 import { fail, readJson } from "@/mocks/management-guards";
 import { remainingAttempts } from "@/shared/lib/content-validation";
+import { canTrackMaterial } from "@/shared/lib/tracking/media";
 import {
   adaptiveState as state,
   attemptView,
@@ -207,7 +208,9 @@ async function recordEvent(req: Request, s: Scope) {
   if (type !== "activity.viewed" && type !== "activity.completed")
     return invalid({ type: "Этот тип события нельзя отправить с клиента" });
   const activityId = text(body.activityId);
-  if (!materials(s.course).some((a) => a.id === activityId)) return fail(404, "Материал не найден");
+  const material = materials(s.course).find((a) => a.id === activityId);
+  if (!material) return fail(404, "Материал не найден");
+  if (!canTrackMaterial(material)) return fail(409, "Просмотр этого материала недоступен");
   const coverage = body.coverage;
   if (
     coverage !== undefined &&

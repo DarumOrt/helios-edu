@@ -6,8 +6,8 @@ import useSWR from "swr";
 import { fetcher } from "@/shared/lib/api-client";
 import { useMaterialView } from "@/shared/lib/material-view";
 import { ExternalLink } from "lucide-react";
-import { DataState, buttonVariants } from "@/shared/ui";
-import { DocumentReader } from "@/features/player/DocumentReader";
+import { DataState, EmptyState, buttonVariants } from "@/shared/ui";
+import { canTrackMaterial } from "@/shared/lib/tracking/media";
 import { LessonHeader } from "@/features/player/LessonHeader";
 import { LessonRoute } from "@/features/player/LessonRoute";
 import { LessonStatsPanel } from "@/features/analytics/components/LessonStatsPanel";
@@ -33,10 +33,8 @@ export default function DocumentLessonPage({
     ?.flatMap((s) => s.activities)
     .find((a) => a.id === activityId && (a.type === "pdf" || a.type === "presentation"));
   const kind = activity?.type === "presentation" ? "presentation" : "pdf";
-  const src = activity?.src;
-  const showPdf =
-    kind === "pdf" || Boolean(src?.startsWith("/api/files/") || /\.pdf(?:[?#]|$)/i.test(src ?? ""));
-  const { onViewed, onComplete } = useActivityEvents(courseId, activity?.id, !showPdf);
+  const src = activity?.src?.trim();
+  const { onViewed, onComplete } = useActivityEvents(courseId, activity?.id);
   const navigation =
     course && !standalone ? <LessonRoute course={course} activityId={activityId} /> : undefined;
 
@@ -52,26 +50,13 @@ export default function DocumentLessonPage({
               type={kind}
               durationMin={activity.durationMin}
               standalone={standalone}
-              actions={
-                !showPdf &&
-                activity.src && (
-                  <a
-                    href={activity.src}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={buttonVariants({ variant: "outline", size: "sm" })}
-                  >
-                    <ExternalLink size={15} aria-hidden /> Открыть файл
-                  </a>
-                )
-              }
             />
-            {showPdf ? (
+            {src && canTrackMaterial(activity) ? (
               <PdfReader
                 key={`${courseId}/${activity.id}/${activity.src}`}
                 courseId={courseId}
                 activityId={activity.id}
-                src={activity.src}
+                src={src}
                 kind={kind}
                 standalone={standalone}
                 navigation={navigation}
@@ -79,16 +64,29 @@ export default function DocumentLessonPage({
                 onComplete={onComplete}
               />
             ) : (
-              <DocumentReader
-                key={`${courseId}/${activity.id}`}
-                courseId={courseId}
-                activityId={activity.id}
-                kind="presentation"
-                hasFile={Boolean(activity.src)}
-                totalPages={activity.pages ?? 10}
-                onComplete={onComplete}
-                navigation={navigation}
-              />
+              <>
+                <EmptyState
+                  title={src ? "Презентация по ссылке" : "Файл пока недоступен"}
+                  description={
+                    src
+                      ? "Просмотр по ссылке не учитывается. Для зачёта попросите преподавателя загрузить презентацию в курс."
+                      : "Преподаватель ещё не добавил файл. Можно перейти к следующему материалу."
+                  }
+                  action={
+                    src && (
+                      <a
+                        href={src}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={buttonVariants({ variant: "outline", size: "sm" })}
+                      >
+                        <ExternalLink size={15} aria-hidden /> Открыть файл
+                      </a>
+                    )
+                  }
+                />
+                {navigation}
+              </>
             )}
             {!standalone && (
               <RoleGate roles={["tutor", "admin", "organizer"]}>

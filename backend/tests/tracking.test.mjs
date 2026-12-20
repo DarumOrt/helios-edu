@@ -123,6 +123,38 @@ for (const [name, baseUrl] of [
       },
     );
 
+    await t.test(
+      "презентация без файла не принимает новый зачёт и события, прежние данные остаются",
+      async () => {
+        const path = "/api/tracking/progress?courseId=c-dor-ai&activityId=mp1";
+        const before = await read(student, path);
+        const snapshot = {
+          courseId: "c-dor-ai",
+          activityId: "mp1",
+          sessionId: session,
+          completed: true,
+          coverage: 100,
+        };
+        assert.equal((await send(student, "/api/tracking/progress", snapshot)).status, 409);
+        assert.deepEqual(
+          await (
+            await send(student, "/api/tracking/events", {
+              courseId: snapshot.courseId,
+              events: [{ ...snapshot, verb: "opened" }],
+            })
+          ).json(),
+          { ok: true, accepted: 0 },
+        );
+        for (const type of ["activity.viewed", "activity.completed"]) {
+          assert.equal(
+            (await send(student, "/api/me/courses/c-dor-ai/events", { type, activityId: "mp1" })).status,
+            409,
+          );
+        }
+        assert.deepEqual(await read(student, path), before);
+      },
+    );
+
     await t.test("события: «пульс» и чужие материалы не сохраняются, не больше 200 за раз", async () => {
       const event = (verb, extra = {}) => ({
         sessionId: session,

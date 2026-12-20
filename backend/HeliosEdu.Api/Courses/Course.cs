@@ -52,4 +52,13 @@ public sealed class Activity
     public int? MaxAttempts { get; set; }
     public string? Src { get; set; }
     public int? Pages { get; set; }
+
+    // Внешняя ссылка на презентацию без PDF не позволяет проверить просмотр слайдов.
+    public bool CanTrackMaterial()
+    {
+        if (Type is not ("presentation" or "pdf")) return true;
+        var src = Src?.Trim();
+        return !string.IsNullOrEmpty(src) && (Type == "pdf" || src.StartsWith("/api/files/", StringComparison.Ordinal) ||
+            src.Split(['?', '#'], 2)[0].EndsWith(".pdf", StringComparison.OrdinalIgnoreCase));
+    }
 }

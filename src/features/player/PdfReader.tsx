@@ -31,7 +31,7 @@ export default function PdfReader({
 }: {
   courseId: string;
   activityId: string;
-  src?: string;
+  src: string;
   kind?: "pdf" | "presentation";
   standalone?: boolean;
   navigation?: ReactNode;
@@ -40,7 +40,7 @@ export default function PdfReader({
 }) {
   const tracking = useMediaTracking(courseId, activityId, kind, onViewed, onComplete);
   const slides = kind === "presentation";
-  const file = src?.startsWith("/api/files/") ? src + "?preview=1" : src;
+  const file = src.startsWith("/api/files/") ? src + "?preview=1" : src;
   const [totalPages, setTotal] = useState(0);
   const [page, setPage] = useState(0);
   const [rendered, setRendered] = useState<number | null>(null);
@@ -115,9 +115,7 @@ export default function PdfReader({
       <div className="min-w-0 space-y-3">
         <Card className="overflow-hidden">
           <div ref={frame} className="min-w-0">
-            {!src ? (
-              <p className="p-4">Файл пока не добавлен.</p>
-            ) : !tracking.readyToView ? (
+            {!tracking.readyToView ? (
               <p className="p-4">Загрузка прогресса…</p>
             ) : (
               <Document
@@ -212,19 +210,17 @@ export default function PdfReader({
             </CardBody>
           )}
         </Card>
-        {src && tracking.error && (
+        {tracking.error && (
           <p role="status" className="text-sm text-muted-foreground">
             Не удалось загрузить прогресс просмотра.
           </p>
         )}
-        {src && (
-          <MaterialActions
-            courseId={courseId}
-            activity={{ id: activityId, type: kind }}
-            src={src}
-            beforeOpen={tracking.saveNow}
-          />
-        )}
+        <MaterialActions
+          courseId={courseId}
+          activity={{ id: activityId, type: kind }}
+          src={src}
+          beforeOpen={tracking.saveNow}
+        />
       </div>
       <div className="min-w-0 space-y-4">
         {totalPages > 0 && (

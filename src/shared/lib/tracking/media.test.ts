@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { mediaProgress } from "./media";
+import { canTrackMaterial, mediaProgress } from "./media";
 import type { ProgressSnapshot } from "./types";
+
+it("считает просмотр только у доступных в плеере документов и слайдов", () => {
+  expect(canTrackMaterial({ type: "pdf", src: "  " })).toBe(false);
+  expect(canTrackMaterial({ type: "presentation" })).toBe(false);
+  expect(
+    canTrackMaterial({ type: "presentation", src: "https://example.org/deck.pptx?file=lesson.pdf" }),
+  ).toBe(false);
+  expect(canTrackMaterial({ type: "presentation", src: "/api/files/file-123" })).toBe(true);
+  expect(canTrackMaterial({ type: "presentation", src: "https://example.org/DECK.PDF?t=1" })).toBe(true);
+  expect(canTrackMaterial({ type: "quiz" })).toBe(true);
+});
 
 const pdf: ProgressSnapshot = {
   sessionId: "tab1",
