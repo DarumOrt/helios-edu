@@ -6,6 +6,7 @@ import { allDemoUsers } from "@/mocks/users-store";
 import { canEditCourse } from "@/shared/auth/management";
 import { backendForward } from "@/shared/lib/backend";
 import { fail, readJson } from "@/mocks/management-guards";
+import { remainingAttempts } from "@/shared/lib/content-validation";
 import {
   adaptiveState as state,
   attemptView,
@@ -255,8 +256,7 @@ function startAttempt(s: Scope, activityId: string) {
   const open = mine.find((a) => !a.submittedAt);
   if (open) return ok(attemptView(open));
   const limit = maxAttemptsOf(s, activityId);
-  if (limit != null && mine.filter((a) => a.submittedAt).length >= limit)
-    return fail(409, "Попытки закончились");
+  if (remainingAttempts(limit, mine.length) === 0) return fail(409, "Попытки закончились");
   const questions = state.questions
     .filter((q) => q.courseId === s.course.id && q.activityId === activityId)
     .sort((a, b) => a.order - b.order);

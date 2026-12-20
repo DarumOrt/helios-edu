@@ -6,6 +6,7 @@ import useSWR, { mutate } from "swr";
 import { toast } from "sonner";
 import { ArrowRight, CheckCircle2, ClipboardList, Lightbulb, RotateCcw, Trophy, XCircle } from "lucide-react";
 import { ApiError, fetcher, previewHeaders } from "@/shared/lib/api-client";
+import { remainingAttempts } from "@/shared/lib/content-validation";
 import { Badge, Button, Card, CardBody, DataState, Progress, buttonVariants } from "@/shared/ui";
 import { cn } from "@/shared/lib/utils";
 import { useSession } from "@/shared/auth/session";
@@ -55,7 +56,7 @@ export function AdaptiveQuiz({ courseId, activityId }: { courseId: string; activ
       const latest = await refresh().catch(() => undefined);
       if (e instanceof ApiError && e.status === 409 && latest && !latest.open) {
         toast.error(
-          latest.maxAttempts != null && latest.used >= latest.maxAttempts
+          remainingAttempts(latest.maxAttempts, latest.used) === 0
             ? "Попытки закончились"
             : "В тесте пока нет вопросов",
         );
@@ -71,7 +72,7 @@ export function AdaptiveQuiz({ courseId, activityId }: { courseId: string; activ
         {null}
       </DataState>
     );
-  const left = summary.maxAttempts == null ? null : summary.maxAttempts - summary.used;
+  const left = remainingAttempts(summary.maxAttempts, summary.used);
   if (summary.current)
     return (
       <AttemptForm
@@ -117,10 +118,11 @@ function AttemptForm({
   const [state, setState] = useState<Record<string, QuestionState>>({});
   const [busy, setBusy] = useState<string | null>(null);
   // завершение с пропущенными вопросами — только после подтверждения
-  const [confirming, setConfirming] = useState(false);
+  const [confirmedCount, setConfirmedCount] = useState<number | null>(null);
 
   const questions = attempt.questions;
   const answered = questions.filter((q) => q.answer || state[q.id]?.result).length;
+  const confirming = confirmedCount === answered;
   const hintsFor = (q: AttemptItem) => {
     const saved = q.revealedHints ?? [];
     const local = state[q.id]?.hints ?? [];
@@ -169,10 +171,10 @@ function AttemptForm({
 
   async function finish() {
     if (answered < questions.length && !confirming) {
-      setConfirming(true);
+      setConfirmedCount(answered);
       return;
     }
-    setConfirming(false);
+    setConfirmedCount(null);
     setBusy("submit");
     try {
       const result = await adaptiveApi.submit(attempt.attemptId);
@@ -238,7 +240,10 @@ function AttemptForm({
                   Вопрос {idx + 1} из {questions.length}
                 </span>
                 {q.skillId && (
-                  <Badge tone="outline" className="ml-auto max-w-full truncate">
+                  <Badge
+                    tone="outline"
+                    className="ml-auto max-w-full rounded-lg wrap-anywhere whitespace-normal"
+                  >
                     {skillTitle(q.skillId)}
                   </Badge>
                 )}
@@ -293,7 +298,7 @@ function AttemptForm({
         );
       })}
 
-      <div className="sticky bottom-4 flex flex-col items-end gap-2">
+      <div className="sticky bottom-0 z-10 flex flex-col gap-2 border-t bg-background py-3">
         {confirming && (
           <p
             role="alert"
@@ -303,9 +308,9 @@ function AttemptForm({
             Завершить?
           </p>
         )}
-        <div className="flex gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           {confirming && (
-            <Button variant="outline" onClick={() => setConfirming(false)} className="shadow-elevate">
+            <Button variant="outline" onClick={() => setConfirmedCount(null)} className="shadow-elevate">
               Продолжить тест
             </Button>
           )}

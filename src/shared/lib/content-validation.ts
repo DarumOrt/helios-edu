@@ -25,6 +25,11 @@ const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const isInt = (v: unknown, min: number, max: number) =>
   typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
 
+/** Остаток новых попыток. Открытую разрешено закончить и после снижения лимита. */
+export function remainingAttempts(limit: number | null | undefined, used: number) {
+  return limit == null ? null : Math.max(0, limit - used);
+}
+
 export function validateSection(input: Partial<SectionInput>): FieldErrors {
   const title = text(input.title);
   return title.length < 2 || title.length > 120 ? { title: "Название модуля — от 2 до 120 символов" } : {};

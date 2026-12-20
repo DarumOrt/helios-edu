@@ -135,11 +135,12 @@ public sealed class AdaptiveEngine(LearningDbContext db)
             rows[change.Skill.Id].PKnown, rows[change.Skill.Id].Status)).ToArray();
     }
 
-    public async Task<HashSet<string>> Completed(string userId, string courseId, CancellationToken token)
+    private async Task<HashSet<string>> Completed(string userId, string courseId, CancellationToken token,
+        IEnumerable<string>? completedQuizzes = null)
     {
         var completed = await db.LearningEvents.Where(item => item.UserId == userId && item.CourseId == courseId && item.Type == "activity.completed")
             .Select(item => item.ActivityId!).Distinct().ToListAsync(token);
-        completed.AddRange(await db.QuizAttempts.Where(item => item.UserId == userId && item.CourseId == courseId && item.SubmittedAt != null)
+        completed.AddRange(completedQuizzes ?? await db.QuizAttempts.Where(item => item.UserId == userId && item.CourseId == courseId && item.SubmittedAt != null)
             .Select(item => item.ActivityId).Distinct().ToListAsync(token));
         // сданная работа — тоже пройденный материал (как в Courses/CourseProgress.cs)
         completed.AddRange(await db.Submissions.Where(item => item.UserId == userId && item.CourseId == courseId)
@@ -178,7 +179,15 @@ public sealed class AdaptiveEngine(LearningDbContext db)
         var rows = await Masteries(userId, skills, token);
         var links = await db.ActivitySkills.Where(item => item.CourseId == course.Id).ToListAsync(token);
         var materials = Materials(course).Select(item => item.Activity).ToArray();
-        var completed = await Completed(userId, course.Id, token);
+        // Для выбора задания не нужны снимки вопросов всех прошлых попыток.
+        var attempts = await db.QuizAttempts.Where(item => item.UserId == userId && item.CourseId == course.Id)
+            .Select(item => new { item.Id, item.ActivityId, Open = item.SubmittedAt == null })
+            .ToDictionaryAsync(item => item.Id, token);
+        var open = attempts.Values.Where(item => item.Open).Select(item => item.ActivityId).ToHashSet();
+        var done = attempts.Values.Where(item => !item.Open).ToLookup(item => item.ActivityId);
+        var completed = await Completed(userId, course.Id, token, done.Select(group => group.Key));
+        bool Exhausted(Activity item) => item.Type == "quiz" && item.MaxAttempts is { } limit &&
+            !open.Contains(item.Id) && done[item.Id].Count() >= limit;
         var learning = skills.Where(skill => rows[skill.Id].Status == "learning").OrderBy(skill => rows[skill.Id].PKnown)
             .ThenBy(skill => skill.Order).ThenBy(skill => skill.Id).ToArray();
         var personal = learning.Where(skill => rows[skill.Id].PKnown < .6).Select(skill => new PersonalMaterials(skill.Id,
@@ -187,27 +196,37 @@ public sealed class AdaptiveEngine(LearningDbContext db)
         string? activityId = null, skillId = null;
         string code, reason;
         var pin = await db.StudentPins.SingleOrDefaultAsync(item => item.UserId == userId && item.CourseId == course.Id, token);
-        if (pin is not null && materials.Any(item => item.Id == pin.ActivityId))
-        { activityId = pin.ActivityId; code = "pinned_by_teacher"; reason = $"Задание назначил преподаватель: {pin.Reason}"; }
+        if (pin is not null && materials.FirstOrDefault(item => item.Id == pin.ActivityId) is { } pinned)
+        {
+            code = "pinned_by_teacher";
+            if (Exhausted(pinned))
+                reason = $"В назначенном тесте «{pinned.Title}» закончились попытки. Обратитесь к преподавателю.";
+            else
+            { activityId = pin.ActivityId; reason = $"Задание назначил преподаватель: {pin.Reason}"; }
+        }
         else if (!course.AdaptiveEnabled)
-        { activityId = materials.FirstOrDefault(item => !completed.Contains(item.Id))?.Id; code = "linear_order"; reason = "Следующий материал по порядку курса"; }
+        {
+            activityId = materials.FirstOrDefault(item => !completed.Contains(item.Id) || open.Contains(item.Id))?.Id;
+            code = "linear_order";
+            reason = activityId is null ? "Все материалы курса пройдены" : "Следующий материал по порядку курса";
+        }
         else if (skills.Count > 0 && skills.All(skill => rows[skill.Id].Status == "mastered"))
         { code = "all_mastered"; reason = "Все навыки курса освоены"; }
         else if (learning.FirstOrDefault() is { } weakest)
         {
             skillId = weakest.Id;
             var questions = await db.QuizQuestions.Where(item => item.CourseId == course.Id).OrderBy(item => item.Order).ToListAsync(token);
-            var attemptIds = await db.QuizAttempts.Where(item => item.UserId == userId && item.CourseId == course.Id).Select(item => item.Id).ToListAsync(token);
-            var correctIds = (await db.AttemptAnswers.Where(item => attemptIds.Contains(item.AttemptId) && item.IsCorrect)
-                .Select(item => new { item.AttemptId, item.QuestionId }).ToListAsync(token));
-            var attempts = await db.QuizAttempts.Where(item => attemptIds.Contains(item.Id)).ToDictionaryAsync(item => item.Id, token);
+            var attemptIds = attempts.Keys.ToArray();
+            var correctIds = await db.AttemptAnswers.Where(item => attemptIds.Contains(item.AttemptId) && item.IsCorrect)
+                .Select(item => new { item.AttemptId, item.QuestionId }).ToListAsync(token);
             // Вопросы с одинаковым Id в разных тестах не смешиваются.
             var solved = correctIds.Select(item => $"{attempts[item.AttemptId].ActivityId}/{item.QuestionId}").ToHashSet();
             var relevant = questions.Where(question => QuestionSkills(question, course, skills, links).Contains(weakest.Id)).ToArray();
-            var candidate = materials.Where(item => item.Type == "quiz").Select((item, position) => new { Activity = item, Position = position,
+            var candidate = materials.Where(item => item.Type == "quiz" && !Exhausted(item)).Select((item, position) => new { Activity = item, Position = position,
                 Count = relevant.Count(question => question.ActivityId == item.Id),
                 Correct = relevant.Count(question => question.ActivityId == item.Id && solved.Contains($"{item.Id}/{question.Id}")) })
-                .Where(item => item.Count > 0 && item.Correct < item.Count).OrderByDescending(item => item.Count).ThenBy(item => item.Correct).ThenBy(item => item.Position).FirstOrDefault();
+                .Where(item => item.Count > 0 && (item.Correct < item.Count || open.Contains(item.Activity.Id)))
+                .OrderByDescending(item => item.Count).ThenBy(item => item.Correct).ThenBy(item => item.Position).FirstOrDefault();
             if (candidate is not null)
             { activityId = candidate.Activity.Id; code = "weakest_skill"; reason = $"Навык «{weakest.Title}» освоен на {Math.Round(rows[weakest.Id].PKnown * 100).ToString(CultureInfo.InvariantCulture)}%, пререквизиты пройдены"; }
             else
@@ -216,7 +235,7 @@ public sealed class AdaptiveEngine(LearningDbContext db)
                     (item.Type == "activity.viewed" || item.Type == "activity.completed")).Select(item => item.ActivityId!).ToListAsync(token)).ToHashSet();
                 activityId = materials.FirstOrDefault(item => item.Type is "video" or "pdf" or "presentation" && !viewed.Contains(item.Id) && !completed.Contains(item.Id) &&
                     MaterialSkills(course, item.Id, skills, links).Contains(weakest.Id))?.Id;
-                code = "review_material"; reason = activityId is null ? $"Для навыка «{weakest.Title}» нет доступного материала для повторения" : $"Повторите материал по навыку «{weakest.Title}»";
+                code = "review_material"; reason = activityId is null ? $"Для навыка «{weakest.Title}» нет доступных заданий. Обратитесь к преподавателю." : $"Повторите материал по навыку «{weakest.Title}»";
             }
         }
         else { code = "review_material"; reason = "Нет доступных заданий: проверьте пререквизиты навыков"; }

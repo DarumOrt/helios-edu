@@ -850,11 +850,21 @@ test("P5: навыки, BKT, попытки, рекомендации и руч�
     );
     await expect(
       await send("PUT", `${root}/quizzes/${limited.id}/questions`, [
-        { type: "boolean", text: "Одна попытка?", correct: true },
+        { type: "boolean", text: "Одна попытка?", correct: true, skillId: a.id },
+        { type: "boolean", text: "Другой вопрос", correct: true, skillId: a.id },
       ]),
       200,
     );
     const summary = (actor = other) => read(`${root}/quizzes/${limited.id}/attempts`, actor);
+    const setLimit = async (maxAttempts) =>
+      expect(await send("PATCH", `${root}/activities/${limited.id}`, { maxAttempts }), 200);
+    const route = async () => (await next(other)).recommendation;
+    // Оставляем доступным навык A, чтобы проверять именно выбор теста, независимо от предыдущих ответов.
+    for (const skill of await read(skillsPath)) {
+      if (skill.id !== a.id) await override(skill, "master", other);
+    }
+    await override(a, "reset", other);
+    assert.equal((await route()).activityId, limited.id);
     assert.deepEqual(await summary(), { maxAttempts: 1, used: 0, open: false });
     // сводка не начинает попытку; преподавателю она закрыта
     assert.equal((await get(apiUrl, `${root}/quizzes/${limited.id}/attempts`, tutor.cookie)).status, 403);
@@ -862,9 +872,40 @@ test("P5: навыки, BKT, попытки, рекомендации и руч�
     assert.equal((await summary()).open, true);
     await answer(attempt, attempt.questions[0].id, true, other);
     await submit(attempt, other);
-    assert.deepEqual(await summary(), { maxAttempts: 1, used: 1, open: false, bestPercent: 100 });
+    assert.deepEqual(await summary(), { maxAttempts: 1, used: 1, open: false, bestPercent: 50 });
+    assert.equal((await route()).activityId, video.id);
+    const alternative = await addMaterial("quiz", "Другой тест по навыку A");
+    await expect(
+      await send("PUT", `${root}/quizzes/${alternative.id}/questions`, [
+        { type: "boolean", text: "Ещё вопрос", correct: true, skillId: a.id },
+      ]),
+      200,
+    );
+    assert.equal((await route()).activityId, alternative.id);
     const denied = await expect(await send("POST", `${root}/quizzes/${limited.id}/attempts`, {}, other), 409);
     assert.equal(denied.error, "Попытки закончились");
+    const pinPath = `${root}/adaptive/students/${other.user.id}/pin`;
+    await expect(await send("PUT", pinPath, { activityId: limited.id, reason: "Закрепить тест" }), 200);
+    const blocked = await route();
+    assert.equal(blocked.reasonCode, "pinned_by_teacher");
+    assert.equal(blocked.activityId, null);
+    assert.match(blocked.reasonText, /закончились попытки. Обратитесь к преподавателю/);
+    await setLimit(2);
+    assert.equal((await route()).activityId, limited.id);
+    const second = await start(other, limited);
+    await setLimit(1);
+    assert.equal((await summary()).current.attemptId, second.attemptId);
+    assert.equal((await route()).activityId, limited.id);
+    const resume = () => send("POST", `${root}/quizzes/${limited.id}/attempts`, {}, other);
+    assert.equal((await expect(await resume(), 200)).attemptId, second.attemptId);
+    await answer(second, second.questions[0].id, false, other);
+    await submit(second, other);
+    assert.deepEqual(await summary(), { maxAttempts: 1, used: 2, open: false, bestPercent: 50 });
+    await expect(await resume(), 409);
+    assert.equal((await route()).activityId, null);
+    await expect(await send("PUT", pinPath, { activityId: null, reason: "Снять закрепление" }), 204);
+    assert.equal((await route()).activityId, alternative.id);
+    await expect(await send("DELETE", `${root}/activities/${alternative.id}`), 204);
     // снять лимит — пустое значение
     assert.ok(
       !(
@@ -872,6 +913,13 @@ test("P5: навыки, BKT, попытки, рекомендации и руч�
         (await expect(await send("PATCH", `${root}/activities/${limited.id}`, { maxAttempts: null }), 200))
       ),
     );
+    assert.equal((await route()).activityId, limited.id);
+    const unlimited = await start(other, limited);
+    await setLimit(1);
+    assert.equal((await route()).activityId, limited.id);
+    assert.equal((await summary()).current.attemptId, unlimited.attemptId);
+    await submit(unlimited, other);
+    assert.equal((await route()).activityId, video.id);
     await expect(await send("DELETE", `${root}/activities/${limited.id}`), 204);
   });
 
